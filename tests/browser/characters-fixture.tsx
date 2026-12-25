@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ChatView } from "../../src/features/chat/ChatView";
-import type { ChatMessage } from "../../src/components/uiTypes";
-import "../../src/styles/app.css";
+import type { ChatMessage } from "../../src/types/chat";
+import "../../src/styles/index.css";
 import { THEME_OPTIONS } from "../../src/lib/theme";
 
 const params = new URLSearchParams(window.location.search);

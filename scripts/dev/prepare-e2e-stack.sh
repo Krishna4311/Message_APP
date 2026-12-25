@@ -2,7 +2,7 @@
 # Isolate browser security tests from the interactive preview and hosted settings.
 set -euo pipefail
 umask 077
-repo_root=$(cd -- "$(dirname -- "$0")/.." && pwd)
+repo_root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 stack_dir=/tmp/message-grid-e2e-stack
 cd "$repo_root"
 install -d -m 700 "$stack_dir/supabase"

@@ -1,5 +1,7 @@
 # Preserve the legacy Render system
 
+> Note: The one-time Render recovery CLI (`scripts/recover-legacy.py`) and its tests were removed from the working tree after cutover and remain available in Git commit `f9442c4` if ever needed. Active target backup/restore tools live in `scripts/ops/` (with shared `legacy_archive.py`, `legacy_postgres.py`, `legacy_render.py`, and `requirements-recovery.txt`).
+
 Perform this recovery on a trusted Linux machine in a private terminal. The commands have no Render write operations, no deployment operations and no target database restore operation against production. They read the legacy settings and PostgreSQL through the owner's existing access, store encrypted files locally, then restore a fresh PostgreSQL instance on the same machine.
 
 Do this before changing the live service, its `MASTER_KEY` or the old database. Recovery of the master key by itself cannot prove that historical ciphertext is readable. A successful database capture and a successful restore are separate checks. Maintain an independent protected copy of the resulting archives and their passphrases.
@@ -16,7 +18,7 @@ From the repository root:
 
 ```sh
 python3 -m venv .venv/recovery
-.venv/recovery/bin/python -m pip install -r scripts/requirements-recovery.txt
+.venv/recovery/bin/python -m pip install -r scripts/legacy/requirements-recovery.txt
 ```
 
 For PostgreSQL installed outside `PATH`, replace `18` with the installed major version:
@@ -36,7 +38,7 @@ The default archive password input is hidden. For an owner-controlled automated 
 Use the actual service ID in place of the placeholder. The output is encrypted before touching disk, created with mode `0600`, and never replaces an existing file.
 
 ```sh
-.venv/recovery/bin/python scripts/recover-legacy.py recover-key \
+.venv/recovery/bin/python scripts/legacy/recover-legacy.py recover-key \
   --service-id srv-REPLACE-ME --output backups/legacy-key.backup
 ```
 
@@ -45,7 +47,7 @@ Enter the Render token at the hidden prompt. Choose a strong, unique archive pas
 For a service value linked through an environment group, secret stored outside the service settings, or API access failure, open the owner dashboard and privately obtain the current `MASTER_KEY`. The manual command prompts for its value without echoing it:
 
 ```sh
-.venv/recovery/bin/python scripts/recover-legacy.py recover-key \
+.venv/recovery/bin/python scripts/legacy/recover-legacy.py recover-key \
   --manual --output backups/legacy-key.backup
 ```
 
@@ -56,7 +58,7 @@ Use a new filename if a previous encrypted archive exists. If the original key i
 For an internal Render PostgreSQL connection, supply its resource ID to obtain its external connection details. The tool checks that the service's `DATABASE_URL` and the database endpoint identify the same database and user before proceeding. If the service already has a direct external PostgreSQL URL, the `--postgres-id` option can be omitted.
 
 ```sh
-.venv/recovery/bin/python scripts/recover-legacy.py capture \
+.venv/recovery/bin/python scripts/legacy/recover-legacy.py capture \
   --service-id srv-REPLACE-ME --postgres-id dpg-REPLACE-ME \
   --key-archive backups/legacy-key.backup \
   --output backups/legacy-database.backup
@@ -67,7 +69,7 @@ The existing archive passphrase opens the preserved key in process memory. Choos
 For an API limitation or a non-Render PostgreSQL provider, obtain the matching direct external PostgreSQL connection URL privately from the owner dashboard. Confirm that it belongs to the original application and select manual mode:
 
 ```sh
-.venv/recovery/bin/python scripts/recover-legacy.py capture \
+.venv/recovery/bin/python scripts/legacy/recover-legacy.py capture \
   --manual --key-archive backups/legacy-key.backup \
   --output backups/legacy-database.backup
 ```
@@ -81,7 +83,7 @@ Free Render PostgreSQL instances lack provider-managed logical backups. If an ex
 The two migration-critical items are the PostgreSQL source and the original master key. Other runtime settings may be needed for investigation or a later authorized rollback. The command below collects only the legacy code's known settings (`MASTER_KEY`, `DATABASE_URL`, `SECRET_KEY`, `PYTHON_VERSION`, `BROKER_URL`, `MQTT_USER`, `MQTT_PASS`) into a separate encrypted configuration archive. A missing optional setting is recorded by variable name only. The command never creates a plaintext `.env` file, and the database capture above is independent of these optional settings.
 
 ```sh
-.venv/recovery/bin/python scripts/recover-legacy.py recover-config \
+.venv/recovery/bin/python scripts/legacy/recover-legacy.py recover-config \
   --service-id srv-REPLACE-ME --output backups/legacy-config.backup
 ```
 
@@ -90,8 +92,8 @@ For linked variables or API restrictions, use `--manual` in place of `--service-
 ## 4. Authenticate and restore the archive
 
 ```sh
-.venv/recovery/bin/python scripts/recover-legacy.py verify backups/legacy-database.backup
-.venv/recovery/bin/python scripts/recover-legacy.py restore-check backups/legacy-database.backup
+.venv/recovery/bin/python scripts/legacy/recover-legacy.py verify backups/legacy-database.backup
+.venv/recovery/bin/python scripts/legacy/recover-legacy.py restore-check backups/legacy-database.backup
 ```
 
 The first command checks encryption authentication and the embedded SHA-256 hash. The second starts a new private PostgreSQL cluster listening only on a Unix socket inside a mode-`0700` scratch directory, restores the full custom-format dump and compares the source and restored row counts and SHA-256 row hashes for `users`, `room`, `room_member`, `room_key` and `message`. It attempts to decrypt every stored room key and message in memory and compares the unreadable and inconsistent counts. A bad row is preserved, counted, and never returned as plaintext. The output includes aggregate counts only, never names, content, keys, passwords or connection details.
@@ -99,7 +101,7 @@ The first command checks encryption authentication and the embedded SHA-256 hash
 `restore-check` uses `/dev/shm` by default. If necessary, specify an existing encrypted local volume such as:
 
 ```sh
-.venv/recovery/bin/python scripts/recover-legacy.py restore-check \
+.venv/recovery/bin/python scripts/legacy/recover-legacy.py restore-check \
   backups/legacy-database.backup --scratch-parent /path/to/encrypted-volume
 ```
 

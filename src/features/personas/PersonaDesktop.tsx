@@ -5,9 +5,9 @@ import {
   useSyncExternalStore,
   type RefObject,
 } from "react";
-import type { ChatMessage } from "../../../components/uiTypes";
-import { useCursorTracking } from "./cursorMotion";
-import "./characters.css";
+import type { ChatMessage } from "../../types/chat";
+import { usePersonaMotion } from "./usePersonaMotion";
+import "./persona-desktop.css";
 
 export type MemberSlot = "A" | "B";
 
@@ -146,16 +146,16 @@ interface CompanionPairProps {
   presence?: { A: boolean; B: boolean };
 }
 
-export function CharacterCompanions(props: CompanionPairProps) {
+export function PersonaDesktop(props: CompanionPairProps) {
   const visible = useSyncExternalStore(
     subscribeDesktop,
     isDesktop,
     () => false,
   );
-  return visible ? <DesktopCharacterCompanions {...props} /> : null;
+  return visible ? <DesktopPersonaPair {...props} /> : null;
 }
 
-function DesktopCharacterCompanions({
+function DesktopPersonaPair({
   ownSlot,
   ownName,
   partnerName,
@@ -165,7 +165,7 @@ function DesktopCharacterCompanions({
 }: CompanionPairProps) {
   const leftScene = useRef<HTMLDivElement>(null);
   const rightScene = useRef<HTMLDivElement>(null);
-  useCursorTracking(leftScene, rightScene);
+  usePersonaMotion(leftScene, rightScene, { ownSlot, typing });
   const ownLatest = latestFor(messages, true);
   const partnerLatest = latestFor(messages, false);
   const latestOwnAt = ownLatest?.createdAt;

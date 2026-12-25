@@ -14,7 +14,7 @@ import type {
   DeviceItem,
   NotificationState,
   Theme,
-} from "../../components/uiTypes";
+} from "../../types/chat";
 import { THEME_OPTIONS } from "../../lib/theme";
 
 export interface SettingsViewProps {

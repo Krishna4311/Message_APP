@@ -1,0 +1,148 @@
+.auth-shell {
+  min-height: 100svh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 32px 20px max(32px, env(safe-area-inset-bottom));
+}
+.auth-column {
+  width: min(100%, 420px);
+}
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: center;
+  margin-bottom: 28px;
+  font-size: 20px;
+  font-weight: 750;
+  letter-spacing: -0.7px;
+}
+.auth-brand .app-mark {
+  width: 42px;
+  height: 42px;
+}
+.auth-panel {
+  padding: 32px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--surface);
+}
+.auth-panel h1 {
+  font-size: clamp(24px, 4vw, 28px);
+  line-height: 1.25;
+  letter-spacing: -0.8px;
+  font-weight: 750;
+}
+.auth-description {
+  margin: 10px 0 24px;
+  color: var(--secondary);
+  line-height: 1.6;
+  font-size: 14px;
+}
+.account-label {
+  margin: -8px 0 20px;
+  font-size: 14px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.auth-form,
+.pin-form {
+  display: grid;
+  gap: 18px;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+.field label,
+.auth-form > label {
+  font-size: 14px;
+  font-weight: 700;
+}
+.field input,
+.field textarea,
+.secret-code-field textarea {
+  min-width: 0;
+  width: 100%;
+  min-height: 48px;
+  padding: 11px 13px;
+  border: 1px solid var(--control-border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 16px;
+}
+.field textarea,
+.secret-code-field textarea {
+  resize: vertical;
+  overflow-wrap: anywhere;
+}
+.secret-input,
+.secret-code-field {
+  position: relative;
+  min-width: 0;
+}
+.secret-input input {
+  padding-inline-end: 56px;
+}
+.secret-input .icon-button,
+.secret-code-field .icon-button {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+}
+.secret-code-field textarea,
+#recovery-code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-variant-numeric: slashed-zero tabular-nums;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.secret-code-field textarea {
+  padding-inline-end: 50px;
+}
+.auth-form .primary-button {
+  margin-top: 4px;
+  width: 100%;
+}
+.auth-form .primary-button svg {
+  margin-left: auto;
+}
+.auth-panel > .form-error {
+  margin-top: 16px;
+}
+.auth-footer {
+  margin-top: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--secondary);
+  font-size: 13px;
+}
+.auth-signout {
+  margin: 16px auto 0;
+  display: flex;
+}
+.alternative-action {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: 10px;
+  color: var(--secondary);
+  font-size: 13px;
+}
+.checkbox-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 44px;
+}
+.checkbox-label input {
+  width: 20px;
+  height: 20px;
+  margin: 3px 0 0;
+  flex-shrink: 0;
+}

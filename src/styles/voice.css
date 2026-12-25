@@ -1,0 +1,134 @@
+.voice-playback {
+  --voice-foreground: var(--accent);
+  --voice-background: var(--accent-contrast);
+  --voice-meta: var(--secondary);
+}
+.message-bubble .voice-playback {
+  --voice-foreground: var(--bubble-text);
+  --voice-background: var(--bubble-fill);
+  --voice-meta: var(--bubble-meta);
+}
+.voice-player-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.voice-play-button {
+  flex: 0 0 auto;
+  background: var(--voice-foreground);
+  color: var(--voice-background);
+  border-radius: 50%;
+}
+.voice-play-button:not(:disabled):hover {
+  background: var(--voice-foreground);
+  color: var(--voice-background);
+  filter: brightness(0.94);
+}
+.voice-progress {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.voice-progress input {
+  width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  margin: 0;
+  accent-color: var(--voice-foreground);
+  cursor: pointer;
+}
+.voice-progress input:disabled {
+  cursor: default;
+}
+.voice-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--voice-meta);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.voice-speed-button {
+  min-width: 36px;
+  min-height: 22px;
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  opacity: 0.9;
+  white-space: nowrap;
+}
+.voice-speed-button:hover {
+  opacity: 1;
+}
+.sw-update-banner {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 4px 14px;
+  border: 1px solid var(--control-border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.voice-playback .form-error {
+  margin-top: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+.voice-composer {
+  width: 100%;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 48px;
+}
+.voice-preview {
+  flex: 1;
+  min-width: 0;
+}
+.voice-preview-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--secondary);
+  display: block;
+  padding-bottom: 4px;
+}
+.recording-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 650;
+}
+.recording-indicator {
+  background: var(--danger);
+  flex: 0 0 9px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.recording-timer {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--secondary);
+}

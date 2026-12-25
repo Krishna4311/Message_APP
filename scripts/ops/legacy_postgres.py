@@ -25,7 +25,7 @@ def postgres_driver():
     try:
         import psycopg2
     except ImportError:
-        raise RecoveryError("Install psycopg2 using scripts/requirements-recovery.txt.") from None
+        raise RecoveryError("Install psycopg2 using scripts/ops/requirements-recovery.txt.") from None
     return psycopg2
 
 

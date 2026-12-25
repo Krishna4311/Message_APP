@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useId } from "react";
 import { Mic, Pause, Play, Send, Square, X } from "lucide-react";
 import { IconButton } from "../../components/IconButton";
-import type { VoiceRecording } from "../../components/uiTypes";
+import type { VoiceRecording } from "../../types/chat";
 
 const MAX_DURATION_MS = 120_000;
 const MAX_BYTES = 2 * 1024 * 1024 - 1024;

@@ -64,6 +64,13 @@ export default defineConfig(({ mode }) => {
       staticDeployment(loadEnv(mode, envDir, "VITE_").VITE_SUPABASE_URL),
     ],
     server: { host: "127.0.0.1" },
-    build: { sourcemap: false, chunkSizeWarningLimit: 250 },
+    build: {
+      sourcemap: false,
+      chunkSizeWarningLimit: 250,
+      // Keep fonts as /assets/*.woff2 files so strict font-src 'self' CSP
+      // never blocks small subsets that Vite would otherwise inline as data:.
+      assetsInlineLimit: (filePath) =>
+        filePath.endsWith(".woff2") ? false : undefined,
+    },
   };
 });

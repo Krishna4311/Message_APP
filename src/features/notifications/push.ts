@@ -1,5 +1,5 @@
-import { decodeBytes } from "./crypto/envelope";
-import type { MessengerApi } from "./supabase/api";
+import { decodeBytes } from "../../lib/crypto/envelope";
+import type { MessengerApi } from "../../lib/supabase/api";
 export type NotificationState =
   "enabled" | "disabled" | "denied" | "unsupported";
 export function supportedNotifications() {

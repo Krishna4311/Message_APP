@@ -22,3 +22,4 @@ test-results/
 .wrangler/
 supabase/.temp/
 skins/
+IMPLEMENTATION_LOG.md

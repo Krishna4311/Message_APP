@@ -13,8 +13,8 @@ from uuid import uuid4
 from urllib.request import Request, urlopen
 import wave
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'scripts'))
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'scripts' / 'ops'))
 from target_ops import Target, ROOM, NIL, canonical, query, mappings, digest, unseal
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.hashes import SHA256

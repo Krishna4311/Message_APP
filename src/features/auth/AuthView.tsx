@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { AppMark } from "../../components/AppMark";
 import { IconButton } from "../../components/IconButton";
-import type { AuthInput, AuthStage } from "../../components/uiTypes";
+import type { AuthInput, AuthStage } from "../../types/chat";
 
 export interface AuthViewProps {
   stage: AuthStage;

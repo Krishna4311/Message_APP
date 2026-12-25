@@ -21,7 +21,7 @@ import {
   type QueuedMessage,
 } from "../storage/outbox";
 import { contiguousAfter, memberSlot, mergeCommitted } from "./reconcile";
-import type { ChatMessage, VoiceRecording } from "../../components/uiTypes";
+import type { ChatMessage, VoiceRecording } from "../../types/chat";
 
 const errorText = (error: unknown) =>
   error instanceof ApiError
@@ -471,9 +471,9 @@ export function useConversation(
     (text: string) => {
       draftRevision.current++;
       draftRef.current = text;
-      setDraft(text);
+      // Do NOT call setDraft(text) here — typing must stay local to the composer
+      // so the conversation feed and personas never re-render per keystroke.
       window.clearTimeout(draftTimer.current);
-      // Clear immediately on send/empty; debounce encryption & IDB write on typing.
       if (!text) {
         flushDraft();
         return;

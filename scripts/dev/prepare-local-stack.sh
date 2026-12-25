@@ -3,7 +3,7 @@
 # Existing local secrets are retained across prepare runs.
 set -euo pipefail
 umask 077
-repo_root=$(cd -- "$(dirname -- "$0")/.." && pwd)
+repo_root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 stack_dir=/tmp/message-grid-local-stack
 export PATH="/tmp/message-grid-tools/node-v24.24.0-linux-x64/bin:$PATH"
 cd "$repo_root"

@@ -1,5 +1,4 @@
 import {
-  Component,
   lazy,
   Suspense,
   useCallback,
@@ -7,8 +6,8 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from "react";
+import { AppErrorBoundary } from "./AppErrorBoundary";
 import type { Session } from "@supabase/supabase-js";
 import { createMessengerClient } from "../lib/supabase/client";
 import { ApiError, makeApi, type MessengerApi } from "../lib/supabase/api";
@@ -28,8 +27,8 @@ import {
 } from "../lib/crypto/keyStore";
 import { clearUserOutbox } from "../lib/storage/outbox";
 import { AuthView } from "../features/auth/AuthView";
-import type { AuthInput } from "../components/uiTypes";
-import { disableNotifications } from "../lib/notifications";
+import type { AuthInput } from "../types/chat";
+import { disableNotifications } from "../features/notifications/push";
 
 const Conversation = lazy(() =>
   import("./Conversation").then((mod) => ({ default: mod.Conversation })),
@@ -43,45 +42,6 @@ const checkEnvelope = (check: KeyCheck): Envelope => ({
   iv: check.iv,
   ciphertext: check.ciphertext,
 });
-
-class AppErrorBoundary extends Component<
-  { children: ReactNode },
-  { hasError: boolean; isChunkError: boolean }
-> {
-  state = { hasError: false, isChunkError: false };
-  static getDerivedStateFromError(error: unknown) {
-    const message = error instanceof Error ? error.message : "";
-    const isChunkError =
-      /ChunkLoadError|Loading chunk|dynamically imported module|Failed to fetch/i.test(
-        message,
-      );
-    return { hasError: true, isChunkError };
-  }
-  render() {
-    if (!this.state.hasError) return this.props.children;
-    return (
-      <main className="auth-shell">
-        <div className="auth-column">
-          <section className="auth-panel" role="alert">
-            <h1>{this.state.isChunkError ? "Update ready" : "Something went wrong"}</h1>
-            <p className="auth-description">
-              {this.state.isChunkError
-                ? "A newer version of the app was published. Reload to continue safely."
-                : "The screen encountered an unexpected issue. Your saved messages are safe."}
-            </p>
-            <button
-              type="button"
-              className="primary-button"
-              onClick={() => window.location.reload()}
-            >
-              Reload app
-            </button>
-          </section>
-        </div>
-      </main>
-    );
-  }
-}
 
 export function App() {
   const config = useMemo(() => {

@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/manrope";
-import "./styles/app.css";
+import "./styles/index.css";
 import { App } from "./app/App";
 import { getTheme } from "./lib/theme";
 

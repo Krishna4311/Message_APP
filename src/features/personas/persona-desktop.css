@@ -1,6 +1,7 @@
 /* The flanking characters never take layout space from the chat. */
 .chat-companion {
   display: none;
+  flex-shrink: 0;
 }
 @media (min-width: 1200px) and (min-height: 460px) {
   .chat-companion {
@@ -93,12 +94,12 @@
   isolation: isolate;
 }
 .skin-a {
-  --skin-texture: url("../../../../skins/asura4311.png");
+  --skin-texture: url("../../../skins/asura4311.png");
   --skin-accent: #ce9fc7;
   --skin-turn: 22deg;
 }
 .skin-b {
-  --skin-texture: url("../../../../skins/3.png");
+  --skin-texture: url("../../../skins/3.png");
   --skin-accent: #96c3cf;
   --skin-turn: -22deg;
 }
@@ -148,109 +149,13 @@
     0 2px 32px color-mix(in srgb, var(--skin-accent) 32%, transparent);
 }
 .skin-online .skin-ground::after {
-  opacity: 1;
-  animation: companion-glow-pulse 3.6s ease-in-out infinite;
+  opacity: 0.92;
 }
-/* Pause EVERY continuous animation when unfocused or hidden — only the static
-   glow, messages, and speech bubbles remain rendered (0 frames/sec idle). */
-.skin-paused .skin-ground::after,
-.skin-paused .skin-arm-left,
-.skin-paused .skin-arm-right,
-.skin-paused .skin-head {
+/* Idle choreography and arm FK motion run through smoothDamp() in
+   cursorMotion.ts so characters rest at true 0 fps between shuffled stages
+   and blend with zero snap when interrupted. Ground glow stays static. */
+.skin-paused {
   animation-play-state: paused !important;
-}
-@keyframes companion-glow-pulse {
-  0%,
-  100% {
-    opacity: 0.78;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-/* Gentle unsynchronized idle motion (no torso breathing, no eye blinking):
-   - Different arm-sway periods/offsets per character and per arm
-   - Incommensurate hold-and-glance head look-around ONLY when .skin-idle is
-     active (pointer left OR cursor stayed still for ~6s) */
-@keyframes skin-sway-left {
-  0%,
-  100% {
-    transform: rotateZ(3deg) rotateX(0deg);
-  }
-  46% {
-    transform: rotateZ(4.1deg) rotateX(-1.4deg);
-  }
-  78% {
-    transform: rotateZ(2.5deg) rotateX(0.9deg);
-  }
-}
-@keyframes skin-sway-right {
-  0%,
-  100% {
-    transform: rotateZ(-3deg) rotateX(0deg);
-  }
-  46% {
-    transform: rotateZ(-4.1deg) rotateX(1.3deg);
-  }
-  78% {
-    transform: rotateZ(-2.5deg) rotateX(-0.9deg);
-  }
-}
-@keyframes skin-glance-a {
-  0%,
-  18%,
-  100% {
-    transform: rotateY(0deg) rotateX(0deg);
-  }
-  26%,
-  44% {
-    transform: rotateY(10deg) rotateX(-2deg);
-  }
-  52%,
-  66% {
-    transform: rotateY(3deg) rotateX(1.5deg);
-  }
-  74%,
-  88% {
-    transform: rotateY(-7deg) rotateX(-1deg);
-  }
-}
-@keyframes skin-glance-b {
-  0%,
-  20%,
-  100% {
-    transform: rotateY(0deg) rotateX(0deg);
-  }
-  30%,
-  48% {
-    transform: rotateY(-11deg) rotateX(-2.2deg);
-  }
-  56%,
-  70% {
-    transform: rotateY(-3deg) rotateX(1.8deg);
-  }
-  78%,
-  90% {
-    transform: rotateY(6.5deg) rotateX(-1deg);
-  }
-}
-.skin-a:not(.skin-typing) .skin-arm-left {
-  animation: skin-sway-left 5.1s cubic-bezier(0.37, 0, 0.63, 1) -0.4s infinite;
-}
-.skin-a:not(.skin-typing) .skin-arm-right {
-  animation: skin-sway-right 5.7s cubic-bezier(0.37, 0, 0.63, 1) -1.9s infinite;
-}
-.skin-b:not(.skin-typing) .skin-arm-left {
-  animation: skin-sway-left 6.3s cubic-bezier(0.37, 0, 0.63, 1) -2.6s infinite;
-}
-.skin-b:not(.skin-typing) .skin-arm-right {
-  animation: skin-sway-right 6.9s cubic-bezier(0.37, 0, 0.63, 1) -4.1s infinite;
-}
-.skin-a.skin-idle .skin-head {
-  animation: skin-glance-a 13.7s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-}
-.skin-b.skin-idle .skin-head {
-  animation: skin-glance-b 16.3s cubic-bezier(0.45, 0, 0.55, 1) -4.2s infinite;
 }
 .skin-model {
   position: absolute;
@@ -260,7 +165,6 @@
   height: calc(32 * var(--skin-unit));
   transform-style: preserve-3d;
   transform: rotateX(-7deg) rotateY(var(--skin-turn));
-  transition: transform 95ms ease-out;
 }
 .skin-part {
   position: absolute;
@@ -287,7 +191,6 @@
   --outer-scale-y: 1.125;
   --outer-scale-z: 1.125;
   transform-origin: center bottom;
-  transition: transform 95ms ease-out;
 }
 .skin-torso {
   --part-x: 3;
@@ -435,16 +338,6 @@
   transform: translate(-50%, -50%) rotateX(-90deg)
     translateZ(calc(var(--part-h) * var(--skin-unit) / 2));
 }
-.skin-arm-left,
-.skin-arm-right {
-  transition: transform 180ms ease-out;
-}
-.skin-typing .skin-arm-left {
-  transform: rotateZ(5deg) rotateX(-18deg);
-}
-.skin-typing .skin-arm-right {
-  transform: rotateZ(-5deg) rotateX(-18deg);
-}
 @media (prefers-reduced-motion: reduce) {
   .skin-model,
   .skin-head,
@@ -455,5 +348,11 @@
   .companion-bubble {
     transition: none;
     animation: none;
+  }
+  .skin-typing .skin-arm-left {
+    transform: rotateZ(4deg) rotateX(11deg);
+  }
+  .skin-typing .skin-arm-right {
+    transform: rotateZ(-4deg) rotateX(11deg);
   }
 }

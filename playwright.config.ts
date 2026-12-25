@@ -34,7 +34,7 @@ export default defineConfig({
     ...(hasE2eStack
       ? [
           {
-            command: "node scripts/serve-e2e-app.mjs",
+            command: "node scripts/dev/serve-e2e-app.mjs",
             url: "http://127.0.0.1:4180",
             reuseExistingServer: false,
             timeout: 120_000,

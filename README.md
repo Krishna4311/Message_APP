@@ -38,7 +38,7 @@ skins/
   3.png           # Slot B character (desktop right companion & mobile right head)
 ```
 
-To use different filenames, update the `--skin-texture` and `--head-texture` URLs in [src/features/chat/characters/characters.css](src/features/chat/characters/characters.css) and [src/features/chat/characters/persona-mobile.css](src/features/chat/characters/persona-mobile.css).
+To use different filenames, update the `--skin-texture` and `--head-texture` URLs in [src/features/personas/persona-desktop.css](src/features/personas/persona-desktop.css) and [src/features/personas/persona-mobile.css](src/features/personas/persona-mobile.css).
 
 ## Operational boundaries
 

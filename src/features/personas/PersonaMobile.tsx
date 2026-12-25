@@ -1,5 +1,5 @@
 import "./persona-mobile.css";
-import type { MemberSlot } from "./CharacterCompanions";
+import type { MemberSlot } from "./PersonaDesktop";
 
 export interface PersonaMobileProps {
   presence?: { A: boolean; B: boolean };

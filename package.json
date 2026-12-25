@@ -7,7 +7,7 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "test:crypto": "node tests/unit/envelope.test.ts",
+    "test:crypto": "vitest run tests/unit/envelope.vitest.ts",
     "typecheck": "tsc --noEmit",
     "test:browser": "playwright test",
     "test:push": "deno test --node-modules-dir=manual --allow-env tests/push/push.test.ts",
@@ -20,7 +20,7 @@
     "test": "vitest run",
     "test:integration": "bash supabase/tests/run-native.sh",
     "test:e2e": "playwright test",
-    "build:ui-update": "node scripts/build-ui-update.mjs",
+    "build:ui-update": "node scripts/build/build-ui-update.mjs",
     "test:ux": "playwright test tests/browser/ux.spec.ts"
   },
   "devDependencies": {

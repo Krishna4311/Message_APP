@@ -1,7 +1,7 @@
 import {
   lazy,
-  memo,
   Suspense,
+  useCallback,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -9,46 +9,22 @@ import {
   useRef,
   useState,
 } from "react";
-import type { FormEvent, KeyboardEvent, ReactNode } from "react";
-import {
-  AlertCircle,
-  ArrowDown,
-  ArrowUp,
-  Check,
-  CheckCheck,
-  ChevronDown,
-  Clock3,
-  Copy,
-  Ellipsis,
-  LockKeyhole,
-  MessageCircle,
-  RefreshCw,
-  Reply,
-  Search,
-  Send,
-  Settings,
-  X,
-} from "lucide-react";
-import { AppMark } from "../../components/AppMark";
-import { IconButton } from "../../components/IconButton";
-import { splitMessageLinks } from "../../lib/textLinks";
+import type { FormEvent, KeyboardEvent } from "react";
+import { ArrowDown, ArrowUp, MessageCircle, RefreshCw } from "lucide-react";
 import type {
   ChatMessage,
   Connection,
-  MessageStatus,
   VoiceRecording,
-} from "../../components/uiTypes";
-import { VoiceControls, VoicePlayer } from "../voice/VoiceControls";
-import type { MemberSlot } from "./characters/CharacterCompanions";
+} from "../../types/chat";
+import type { MemberSlot } from "../personas/PersonaDesktop";
+import { ChatHeader } from "./ChatHeader";
+import { ChatSearchBar } from "./ChatSearchBar";
+import { MessageComposer } from "./MessageComposer";
+import { MessageRow } from "./MessageRow";
 
-const CharacterCompanions = lazy(() =>
-  import("./characters/CharacterCompanions").then((mod) => ({
-    default: mod.CharacterCompanions,
-  })),
-);
-const PersonaMobile = lazy(() =>
-  import("./characters/PersonaMobile").then((mod) => ({
-    default: mod.PersonaMobile,
+const PersonaDesktop = lazy(() =>
+  import("../personas/PersonaDesktop").then((mod) => ({
+    default: mod.PersonaDesktop,
   })),
 );
 
@@ -82,23 +58,6 @@ export interface ChatViewProps {
   onLock: () => void;
 }
 
-const statuses: Record<MessageStatus, string> = {
-  queued: "Queued offline",
-  sending: "Sending…",
-  sent: "Sent",
-  delivered: "Delivered",
-  read: "Read",
-  failed: "Couldn’t send",
-};
-const connections: Record<Connection, string> = {
-  online: "Connected",
-  connecting: "Connecting…",
-  offline: "Offline",
-};
-const timeFormat = new Intl.DateTimeFormat(undefined, {
-  hour: "numeric",
-  minute: "2-digit",
-});
 const dayFormat = new Intl.DateTimeFormat(undefined, {
   weekday: "long",
   month: "long",
@@ -117,223 +76,6 @@ function dayLabel(date: Date) {
   if (dateKey(date) === dateKey(today)) return "Yesterday";
   return dayFormat.format(date);
 }
-
-function shortMessage(message?: ChatMessage) {
-  if (!message) return "Original message unavailable";
-  if (message.kind === "audio") return "Voice message";
-  if (message.kind === "unreadable") return "Message could not be decrypted";
-  return message.text || "";
-}
-
-function StatusIcon({ status }: { status: MessageStatus }) {
-  switch (status) {
-    case "queued":
-      return <Clock3 size={13} aria-hidden="true" />;
-    case "sending":
-      return <span className="status-dot-sending" aria-hidden="true" />;
-    case "sent":
-      return <Check size={14} strokeWidth={2.2} aria-hidden="true" />;
-    case "delivered":
-      return <CheckCheck size={14} strokeWidth={2} aria-hidden="true" />;
-    case "read":
-      return <CheckCheck size={14} strokeWidth={2.6} aria-hidden="true" />;
-    case "failed":
-      return <AlertCircle size={14} aria-hidden="true" />;
-  }
-}
-
-function Highlight({ text, query }: { text: string; query: string }) {
-  if (!query) return text;
-  const lower = text.toLocaleLowerCase();
-  const needle = query.toLocaleLowerCase();
-  const result: ReactNode[] = [];
-  let offset = 0;
-  let index = lower.indexOf(needle);
-  while (index >= 0) {
-    result.push(text.slice(offset, index));
-    result.push(
-      <mark key={index}>{text.slice(index, index + query.length)}</mark>,
-    );
-    offset = index + query.length;
-    index = lower.indexOf(needle, offset);
-  }
-  result.push(text.slice(offset));
-  return <>{result}</>;
-}
-
-function MessageTextContent({ text, query }: { text: string; query: string }) {
-  const segments = useMemo(() => splitMessageLinks(text), [text]);
-  return (
-    <>
-      {segments.map((segment, idx) =>
-        segment.type === "link" ? (
-          <a
-            key={idx}
-            href={segment.href}
-            target="_blank"
-            rel="noopener noreferrer nofollow"
-          >
-            <Highlight text={segment.value} query={query} />
-          </a>
-        ) : (
-          <Highlight key={idx} text={segment.value} query={query} />
-        ),
-      )}
-    </>
-  );
-}
-
-interface MessageRowProps {
-  message: ChatMessage;
-  original?: ChatMessage;
-  query: string;
-  focused: boolean;
-  grouped: boolean;
-  audioActive: boolean;
-  onReply: () => void;
-  onRetry?: () => void;
-  onDiscard?: () => void;
-  onCopy?: () => void;
-  onPlay: () => void;
-  onLoadAudio?: () => Promise<Blob>;
-  onJumpToReply?: () => void;
-}
-
-const MessageRow = memo(function MessageRow({
-  message,
-  original,
-  query,
-  focused,
-  grouped,
-  audioActive,
-  onReply,
-  onRetry,
-  onDiscard,
-  onCopy,
-  onPlay,
-  onLoadAudio,
-  onJumpToReply,
-}: MessageRowProps) {
-  const [copied, setCopied] = useState(false);
-  const timestamp = new Date(message.createdAt);
-  const validTime = !Number.isNaN(timestamp.getTime());
-  const sender = message.mine ? "You" : message.senderName;
-  const label = `${sender}${validTime ? `, ${timeFormat.format(timestamp)}` : ""}${message.status ? `, ${statuses[message.status]}` : ""}`;
-  async function copyMessageText() {
-    if (!message.text) return;
-    try {
-      await navigator.clipboard.writeText(message.text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      onCopy?.();
-    }
-  }
-  return (
-    <article
-      className={`message-row ${message.mine ? "mine" : "theirs"} ${grouped ? "message-grouped" : ""} ${focused ? "search-match" : ""}`}
-      data-message-id={message.id}
-      aria-label={label}
-    >
-      <div className="message-cluster">
-        <div
-          className={`message-bubble ${message.kind === "audio" ? "audio-bubble" : ""}`}
-        >
-          {message.replyTo && (
-            <button
-              type="button"
-              className="message-quote"
-              onClick={onJumpToReply}
-              disabled={!original || !onJumpToReply}
-            >
-              <span className="quote-name">
-                {original?.mine ? "You" : original?.senderName || "Reply"}
-              </span>
-              <span className="quote-text">{shortMessage(original)}</span>
-            </button>
-          )}
-          {message.kind === "audio" ? (
-            onLoadAudio ? (
-              <VoicePlayer
-                durationMs={message.durationMs}
-                active={audioActive}
-                loadAudio={onLoadAudio}
-                onPlayRequest={onPlay}
-              />
-            ) : (
-              <p className="message-text">Voice message unavailable.</p>
-            )
-          ) : message.kind === "unreadable" ? (
-            <p className="message-text unreadable">
-              This message could not be decrypted.
-            </p>
-          ) : (
-            <p className="message-text">
-              <MessageTextContent text={message.text || ""} query={query} />
-            </p>
-          )}
-          <div className="message-meta">
-            {validTime && (
-              <time dateTime={message.createdAt}>
-                {timeFormat.format(timestamp)}
-              </time>
-            )}
-            {message.mine && message.status && (
-              <span
-                className={`message-status status-${message.status}`}
-                role="img"
-                aria-label={statuses[message.status]}
-                title={statuses[message.status]}
-              >
-                <StatusIcon status={message.status} />
-              </span>
-            )}
-          </div>
-        </div>
-        <div className="message-actions">
-          <IconButton
-            label={`Reply to message from ${sender}`}
-            onClick={onReply}
-          >
-            <Reply size={18} />
-          </IconButton>
-          {message.kind === "text" && message.text && (
-            <IconButton
-              label={copied ? "Message copied" : `Copy message from ${sender}`}
-              onClick={() => void copyMessageText()}
-            >
-              {copied ? <Check size={16} /> : <Copy size={16} />}
-            </IconButton>
-          )}
-        </div>
-      </div>
-      {message.status === "failed" && (
-        <div className="failed-actions">
-          {message.error && <p>{message.error}</p>}
-          {onRetry && (
-            <button type="button" className="text-button" onClick={onRetry}>
-              <RefreshCw size={16} /> Retry
-            </button>
-          )}
-          {onCopy && message.kind === "text" && (
-            <button type="button" className="text-button" onClick={onCopy}>
-              <Copy size={15} /> Copy
-            </button>
-          )}
-          {onDiscard && (
-            <button
-              type="button"
-              className="text-button danger-text"
-              onClick={onDiscard}
-            >
-              <X size={15} /> Discard
-            </button>
-          )}
-        </div>
-      )}
-    </article>
-  );
-});
 
 export function ChatView({
   partnerName,
@@ -361,10 +103,11 @@ export function ChatView({
   onSettings,
   onLock,
 }: ChatViewProps) {
-  const [localDraft, setLocalDraft] = useState("");
+  const [localDraft, setLocalDraft] = useState(draft ?? "");
   const [sending, setSending] = useState(false);
   const [composerError, setComposerError] = useState("");
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [activeMessageId, setActiveMessageId] = useState<string | null>(null);
   const [voiceActive, setVoiceActive] = useState(false);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [newCount, setNewCount] = useState(0);
@@ -372,13 +115,34 @@ export function ChatView({
   const [query, setQuery] = useState("");
   const [matchIndex, setMatchIndex] = useState(0);
   const [typing, setTyping] = useState(false);
+  const [layoutWidth, setLayoutWidth] = useState(0);
+  const feedRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const feed = feedRef.current;
+    if (!feed) return;
+    const observer = new ResizeObserver((entries) => {
+      const nextWidth = Math.round(entries[0]?.contentRect.width ?? 0);
+      setLayoutWidth((prev) => (prev === nextWidth ? prev : nextWidth));
+    });
+    observer.observe(feed);
+    return () => observer.disconnect();
+  }, []);
+
+  const restoredDraftRef = useRef(false);
+  useEffect(() => {
+    if (!restoredDraftRef.current && draft) {
+      restoredDraftRef.current = true;
+      setLocalDraft(draft);
+    }
+  }, [draft]);
+
   const [isWideDesktop, setIsWideDesktop] = useState(
     () =>
       typeof window !== "undefined" &&
       window.matchMedia("(min-width: 1200px) and (min-height: 460px)").matches,
   );
   const typingTimer = useRef<number | undefined>(undefined);
-  const feedRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const searchButtonRef = useRef<HTMLButtonElement>(null);
@@ -390,9 +154,11 @@ export function ChatView({
   const searchOpenRef = useRef(false);
   const readFrame = useRef<number | undefined>(undefined);
   searchOpenRef.current = searchOpen;
-  const draftValue = draft ?? localDraft;
+
+  const draftValue = localDraft;
   const draftRef = useRef(draftValue);
   draftRef.current = draftValue;
+
   const messageById = useMemo(
     () => new Map(messages.map((message) => [message.id, message])),
     [messages],
@@ -412,8 +178,8 @@ export function ChatView({
     : undefined;
 
   function updateDraft(text: string) {
-    if (onDraftChange) onDraftChange(text);
-    if (draft === undefined) setLocalDraft(text);
+    setLocalDraft(text);
+    onDraftChange?.(text);
   }
 
   function stopTyping() {
@@ -606,10 +372,40 @@ export function ChatView({
     );
   }
 
-  function selectReply(message: ChatMessage) {
+  const selectReply = useCallback((message: ChatMessage) => {
     setReplyTo(message);
+    setActiveMessageId(null);
     requestAnimationFrame(() => composerRef.current?.focus());
-  }
+  }, []);
+  const toggleActiveMessage = useCallback((id: string) => {
+    setActiveMessageId((current) => (current === id ? null : id));
+  }, []);
+  const handlePlayMessage = useCallback((id: string) => {
+    setPlayingId(id);
+  }, []);
+  const handleReplyMessage = useCallback(
+    (message: ChatMessage) => selectReply(message),
+    [selectReply],
+  );
+  const handleJumpToReply = useCallback((replyId: string) => {
+    scrollToMessage(replyId);
+  }, []);
+  const handleCopyFailed = useCallback(
+    (message: ChatMessage) => {
+      void (async () => {
+        try {
+          if (onCopyFailed) await onCopyFailed(message.id);
+          else if (message.text)
+            await navigator.clipboard.writeText(message.text);
+        } catch {
+          setComposerError(
+            "Could not copy message. You can select and copy its text.",
+          );
+        }
+      })();
+    },
+    [onCopyFailed],
+  );
 
   async function sendText(event?: FormEvent) {
     event?.preventDefault();
@@ -646,9 +442,7 @@ export function ChatView({
     setComposerError("");
     nearBottom.current = true;
     const accepted = await onSendVoice(recording, replyTo?.id);
-    if (accepted) {
-      setReplyTo(null);
-    }
+    if (accepted) setReplyTo(null);
     return accepted;
   }
 
@@ -665,71 +459,82 @@ export function ChatView({
     }
   }
 
-  async function copyFailed(message: ChatMessage) {
-    try {
-      if (onCopyFailed) await onCopyFailed(message.id);
-      else if (message.text) await navigator.clipboard.writeText(message.text);
-    } catch {
-      setComposerError(
-        "Could not copy message. You can select and copy its text.",
-      );
-    }
-  }
-
-  const rendered = messages.map((message, index) => {
-    const previous = messages[index - 1];
-    const date = new Date(message.createdAt);
-    const validDate = !Number.isNaN(date.getTime());
-    const newDay =
-      validDate &&
-      (!previous || dateKey(new Date(previous.createdAt)) !== dateKey(date));
-    const unread = message.id === firstUnreadId;
-    return (
-      <div key={message.id} className="message-entry">
-        {newDay && (
-          <div className="day-divider">
-            <span>{dayLabel(date)}</span>
+  const rendered = useMemo(
+    () =>
+      messages.map((message, index) => {
+        const previous = messages[index - 1];
+        const date = new Date(message.createdAt);
+        const validDate = !Number.isNaN(date.getTime());
+        const newDay =
+          validDate &&
+          (!previous ||
+            dateKey(new Date(previous.createdAt)) !== dateKey(date));
+        const unread = message.id === firstUnreadId;
+        return (
+          <div key={message.id}>
+            {newDay && (
+              <div className="day-divider">
+                <span>{dayLabel(date)}</span>
+              </div>
+            )}
+            {unread && (
+              <div className="unread-divider" role="status">
+                Unread messages
+              </div>
+            )}
+            <MessageRow
+              message={message}
+              original={
+                message.replyTo ? messageById.get(message.replyTo) : undefined
+              }
+              grouped={Boolean(
+                previous &&
+                previous.mine === message.mine &&
+                !newDay &&
+                !unread,
+              )}
+              focused={message.id === activeMatch}
+              selected={activeMessageId === message.id}
+              query={searchQuery}
+              audioActive={playingId === message.id}
+              layoutWidth={layoutWidth}
+              onSelect={toggleActiveMessage}
+              onPlay={handlePlayMessage}
+              onReply={handleReplyMessage}
+              onRetry={onRetry}
+              onDiscard={onDiscardFailed}
+              onCopy={handleCopyFailed}
+              onLoadAudio={onLoadAudio}
+              onJumpToReply={message.replyTo ? handleJumpToReply : undefined}
+            />
           </div>
-        )}
-        {unread && (
-          <div className="unread-divider">
-            <span>Unread messages</span>
-          </div>
-        )}
-        <MessageRow
-          message={message}
-          original={
-            message.replyTo ? messageById.get(message.replyTo) : undefined
-          }
-          grouped={Boolean(
-            previous && previous.mine === message.mine && !newDay && !unread,
-          )}
-          focused={message.id === activeMatch}
-          query={searchQuery}
-          audioActive={playingId === message.id}
-          onPlay={() => setPlayingId(message.id)}
-          onReply={() => selectReply(message)}
-          onRetry={onRetry ? () => onRetry(message.id) : undefined}
-          onDiscard={
-            onDiscardFailed ? () => onDiscardFailed(message.id) : undefined
-          }
-          onCopy={() => void copyFailed(message)}
-          onLoadAudio={onLoadAudio ? () => onLoadAudio(message.id) : undefined}
-          onJumpToReply={
-            message.replyTo
-              ? () => scrollToMessage(message.replyTo!)
-              : undefined
-          }
-        />
-      </div>
-    );
-  });
+        );
+      }),
+    [
+      messages,
+      firstUnreadId,
+      messageById,
+      activeMatch,
+      activeMessageId,
+      searchQuery,
+      playingId,
+      layoutWidth,
+      toggleActiveMessage,
+      handlePlayMessage,
+      handleReplyMessage,
+      onRetry,
+      onDiscardFailed,
+      handleCopyFailed,
+      onLoadAudio,
+      handleJumpToReply,
+    ],
+  );
 
   return (
     <main className="chat-shell">
       {isWideDesktop && ownSlot && ownName && (
         <Suspense fallback={null}>
-          <CharacterCompanions
+          <PersonaDesktop
             ownSlot={ownSlot}
             ownName={ownName}
             partnerName={partnerName}
@@ -739,144 +544,35 @@ export function ChatView({
           />
         </Suspense>
       )}
-      <header
-        className="chat-header"
-        aria-label={`${partnerName} conversation`}
-      >
-        <div className="chat-identity">
-          <AppMark className="header-mark" />
-          <div className="chat-heading">
-            <h1>{partnerName}</h1>
-            <p
-              className={`connection-label connection-${connection}`}
-              title={`${partnerName} — ${connections[connection]}`}
-            >
-              <span className="connection-dot" aria-hidden="true" />
-              <span className="connection-text">{connections[connection]}</span>
-            </p>
-          </div>
-        </div>
-        {!isWideDesktop && (
-          <Suspense fallback={null}>
-            <PersonaMobile presence={presence} />
-          </Suspense>
-        )}
-        <nav className="header-actions" aria-label="Conversation controls">
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={searchOpen ? "Close search" : "Search messages"}
-            aria-expanded={searchOpen}
-            ref={searchButtonRef}
-            title="Search messages"
-            onClick={toggleSearch}
-          >
-            <Search size={22} />
-          </button>
-          <IconButton
-            className="desktop-header-action"
-            label="Settings"
-            onClick={onSettings}
-          >
-            <Settings size={22} />
-          </IconButton>
-          <IconButton
-            className="desktop-header-action"
-            label="Lock conversation"
-            onClick={onLock}
-          >
-            <LockKeyhole size={21} />
-          </IconButton>
-          <details className="header-overflow" ref={menuRef}>
-            <summary className="icon-button" aria-label="More options">
-              <Ellipsis size={24} />
-            </summary>
-            <div className="overflow-menu">
-              <button
-                type="button"
-                onClick={() => {
-                  if (menuRef.current) {
-                    menuRef.current.open = false;
-                    menuRef.current.querySelector("summary")?.focus();
-                  }
-                  onSettings();
-                }}
-              >
-                <Settings size={19} /> Settings
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (menuRef.current) menuRef.current.open = false;
-                  onLock();
-                }}
-              >
-                <LockKeyhole size={19} /> Lock conversation
-              </button>
-            </div>
-          </details>
-        </nav>
-      </header>
+      <ChatHeader
+        partnerName={partnerName}
+        connection={connection}
+        presence={presence}
+        isWideDesktop={isWideDesktop}
+        searchOpen={searchOpen}
+        searchButtonRef={searchButtonRef}
+        menuRef={menuRef}
+        onToggleSearch={toggleSearch}
+        onSettings={onSettings}
+        onLock={onLock}
+      />
       {searchOpen && (
-        <section className="search-panel" aria-label="Search messages">
-          <div className="search-field">
-            <Search size={19} aria-hidden="true" />
-            <input
-              ref={searchRef}
-              type="search"
-              placeholder="Search messages"
-              aria-label="Search messages"
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setMatchIndex(0);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") toggleSearch();
-                else if (event.key === "Enter")
-                  moveMatch(event.shiftKey ? -1 : 1);
-              }}
-            />
-            <span className="search-count" role="status">
-              {searchQuery
-                ? matches.length
-                  ? `${Math.min(matchIndex + 1, matches.length)} of ${matches.length}`
-                  : "No results"
-                : ""}
-            </span>
-          </div>
-          <div className="search-buttons">
-            <IconButton
-              label="Previous result"
-              disabled={matches.length === 0}
-              onClick={() => moveMatch(-1)}
-            >
-              <ArrowUp size={19} />
-            </IconButton>
-            <IconButton
-              label="Next result"
-              disabled={matches.length === 0}
-              onClick={() => moveMatch(1)}
-            >
-              <ChevronDown size={20} />
-            </IconButton>
-            <IconButton label="Close search" onClick={toggleSearch}>
-              <X size={20} />
-            </IconButton>
-          </div>
-          {searchQuery && hasOlder && onLoadOlder && (
-            <button
-              className="text-button search-older"
-              type="button"
-              disabled={loadingOlder}
-              onClick={() => void onLoadOlder()}
-            >
-              {loadingOlder
-                ? "Searching older messages…"
-                : "Search older messages"}
-            </button>
-          )}
-        </section>
+        <ChatSearchBar
+          searchRef={searchRef}
+          query={query}
+          searchQuery={searchQuery}
+          matchCount={matches.length}
+          matchIndex={matchIndex}
+          hasOlder={hasOlder}
+          loadingOlder={loadingOlder}
+          onQueryChange={(value) => {
+            setQuery(value);
+            setMatchIndex(0);
+          }}
+          onMoveMatch={moveMatch}
+          onClose={toggleSearch}
+          onLoadOlder={onLoadOlder}
+        />
       )}
       {(connection !== "online" || error) && (
         <div className="conversation-notice" role="status">
@@ -894,9 +590,7 @@ export function ChatView({
       )}
       <section className="chat-feed-wrap" aria-label="Conversation">
         <div className="desktop-partner-pill" aria-hidden="true">
-          <span
-            className={`connection-dot pill-dot-${connection}`}
-          />
+          <span className={`connection-dot pill-dot-${connection}`} />
           <span>{partnerName}</span>
         </div>
         <div
@@ -958,76 +652,26 @@ export function ChatView({
       <div className="sr-only" aria-live="polite">
         {newCount > 0 ? `${newCount} new messages` : ""}
       </div>
-      <footer className="chat-composer">
-        {replyTo && (
-          <div className="reply-preview">
-            <Reply size={19} aria-hidden="true" />
-            <div>
-              <strong>
-                Replying to {replyTo.mine ? "yourself" : replyTo.senderName}
-              </strong>
-              <span>{shortMessage(replyTo)}</span>
-            </div>
-            <IconButton label="Cancel reply" onClick={() => setReplyTo(null)}>
-              <X size={19} />
-            </IconButton>
-          </div>
-        )}
-        {composerError && (
-          <p className="form-error composer-error" role="alert">
-            {composerError}
-            <IconButton
-              label="Dismiss error"
-              onClick={() => setComposerError("")}
-            >
-              <X size={17} />
-            </IconButton>
-          </p>
-        )}
-        <form
-          className={`composer-row ${voiceActive ? "voice-mode" : ""}`}
-          onSubmit={(event) => void sendText(event)}
-        >
-          {onSendVoice && (
-            <VoiceControls
-              disabled={sending}
-              onSend={sendVoice}
-              onModeChange={setVoiceActive}
-              onError={setComposerError}
-              onPlaybackStart={() => setPlayingId("preview")}
-              playbackActive={playingId === "preview"}
-            />
-          )}
-          {!voiceActive && (
-            <>
-              <textarea
-                ref={composerRef}
-                id="message-composer"
-                aria-label="Message"
-                placeholder="Write a message…"
-                rows={1}
-                value={draftValue}
-                onChange={(event) => editDraft(event.target.value)}
-                onBlur={stopTyping}
-                onKeyDown={composerKey}
-              />
-              <button
-                type="submit"
-                className="icon-button send-button"
-                aria-label="Send message"
-                title="Send message"
-                disabled={!draftValue.trim() || sending}
-                onPointerDown={(event) => {
-                  // Prevent mobile send tap from blurring textarea & bouncing keyboard.
-                  if (!event.currentTarget.disabled) event.preventDefault();
-                }}
-              >
-                <Send size={21} />
-              </button>
-            </>
-          )}
-        </form>
-      </footer>
+      <MessageComposer
+        composerRef={composerRef}
+        draftValue={draftValue}
+        sending={sending}
+        voiceActive={voiceActive}
+        playbackActive={playingId === "preview"}
+        replyTo={replyTo}
+        composerError={composerError}
+        hasVoice={Boolean(onSendVoice)}
+        onDraftChange={editDraft}
+        onBlur={stopTyping}
+        onKeyDown={composerKey}
+        onSubmit={(event) => void sendText(event)}
+        onCancelReply={() => setReplyTo(null)}
+        onDismissError={() => setComposerError("")}
+        onSendVoice={sendVoice}
+        onVoiceModeChange={setVoiceActive}
+        onVoiceError={setComposerError}
+        onVoicePlaybackStart={() => setPlayingId("preview")}
+      />
     </main>
   );
 }

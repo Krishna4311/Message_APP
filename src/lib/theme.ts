@@ -1,4 +1,4 @@
-import type { Theme } from "../components/uiTypes";
+import type { Theme } from "../types/chat";
 
 export const THEME_OPTIONS = [
   { value: "system", label: "System" },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitMessageLinks } from "../../src/lib/textLinks";
+import { splitMessageLinks } from "../../src/features/chat/utils/textLinks";
 
 describe("safe message linkification", () => {
   it("linkifies valid https:// URLs while preserving trailing punctuation", () => {

@@ -43,12 +43,15 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   // Cache non-precached hashed font/skin assets lazily on first use.
+  // Never cache SPA HTML fallbacks returned for /assets/* requests.
   if (url.pathname.startsWith("/assets/")) {
     event.respondWith(
       caches.match(url.pathname).then((cached) => {
-        if (cached) return cached;
+        const cachedType = cached?.headers.get("content-type") ?? "";
+        if (cached && !cachedType.includes("text/html")) return cached;
         return fetch(event.request).then((response) => {
-          if (response.ok) {
+          const type = response.headers.get("content-type") ?? "";
+          if (response.ok && !type.includes("text/html")) {
             const copy = response.clone();
             void caches.open(CACHE).then((cache) => cache.put(url.pathname, copy));
           }

@@ -3,7 +3,7 @@
 .persona-mobile {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 18px;
   flex: 0 0 auto;
   margin-inline-start: auto;
   padding-inline: 4px;
@@ -27,12 +27,12 @@
 }
 
 .persona-mobile-a {
-  --head-texture: url("../../../../skins/asura4311.png");
+  --head-texture: url("../../../skins/asura4311.png");
   --head-accent: #ce9fc7;
 }
 
 .persona-mobile-b {
-  --head-texture: url("../../../../skins/3.png");
+  --head-texture: url("../../../skins/3.png");
   --head-accent: #96c3cf;
 }
 
@@ -62,7 +62,7 @@
 .persona-mobile-head.is-online::before {
   content: "";
   position: absolute;
-  inset: -6px;
+  inset: -5px;
   border-radius: 10px;
   z-index: -1;
   background: radial-gradient(
@@ -76,7 +76,7 @@
 
 @media (max-width: 340px) {
   .persona-mobile {
-    gap: 8px;
+    gap: 14px;
     padding-inline: 2px;
   }
   .persona-mobile-head {

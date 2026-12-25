@@ -8,16 +8,16 @@ import {
   enableNotifications,
   stateOfNotifications,
   type NotificationState,
-} from "../lib/notifications";
+} from "../features/notifications/push";
 import {
   PARTNER_ACCENT_HEX,
   playMessageChime,
   setUnreadIndicator,
   shouldPlayMessageSound,
   unlockNotificationAudio,
-} from "../lib/notificationAlerts";
+} from "../features/notifications/alerts";
 import { ChatView } from "../features/chat/ChatView";
-import type { Theme } from "../components/uiTypes";
+import type { Theme } from "../types/chat";
 import { getTheme } from "../lib/theme";
 
 const SettingsView = lazy(() =>

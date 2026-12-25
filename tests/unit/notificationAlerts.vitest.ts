@@ -3,7 +3,7 @@ import {
   buildFaviconDataUrl,
   PARTNER_ACCENT_HEX,
   shouldPlayMessageSound,
-} from "../../src/lib/notificationAlerts";
+} from "../../src/features/notifications/alerts";
 
 describe("notification alerts", () => {
   it("uses her Azure skin accent color for the subtle unread indicator", () => {
