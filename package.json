@@ -1,0 +1,57 @@
+{
+  "name": "message-grid",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "test:crypto": "node tests/unit/envelope.test.ts",
+    "typecheck": "tsc --noEmit",
+    "test:browser": "playwright test",
+    "test:push": "deno test --node-modules-dir=manual --allow-env tests/push/push.test.ts",
+    "typecheck:push": "deno check --node-modules-dir=manual supabase/functions/_shared/push.ts tests/push/push.test.ts",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "lint": "eslint src tests/unit tests/browser vite.config.ts",
+    "format:check": "prettier --check src tests/unit tests/browser vite.config.ts index.html",
+    "test": "vitest run",
+    "test:integration": "bash supabase/tests/run-native.sh",
+    "test:e2e": "playwright test",
+    "build:ui-update": "node scripts/build-ui-update.mjs",
+    "test:ux": "playwright test tests/browser/ux.spec.ts"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@eslint/js": "9.39.5",
+    "@playwright/test": "1.66.1",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "deno": "2.9.10",
+    "eslint": "9.39.5",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "eslint-plugin-react-refresh": "0.5.8",
+    "jsdom": "31.3.0",
+    "prettier": "3.10.3",
+    "supabase": "3.7.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0",
+    "vite": "8.4.5",
+    "vitest": "5.1.2",
+    "web-push": "4.0.0"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "5.3.2",
+    "@supabase/supabase-js": "2.121.0",
+    "lucide-react": "1.95.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  }
+}

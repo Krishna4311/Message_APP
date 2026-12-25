@@ -1,161 +1,47 @@
 # MESSAGE_GRID
 
-A real-time encrypted chat app I built as a fun personal project. Terminal-aesthetic, end-to-end encrypted messages, PIN-protected rooms — built with Flask, WebSockets, and Fernet encryption.
+A private browser messenger for two participants, one permanent conversation and multiple devices. The production refactor targets free static hosting with Supabase Auth, PostgreSQL, Realtime, private voice storage and browser-side encryption.
 
-> *Built this so my girlfriend and I could have our own private space to chat. We barely use it now, but building it was genuinely fun.*
+This branch contains local Phase 0 preservation and security work. The original production runtime remains on the previous deployment while the owner authorizes recovery and verifies backups. The full replacement and its release gates are tracked in [IMPLEMENTATION_LOG.md](IMPLEMENTATION_LOG.md).
 
----
+## Development context
 
-## What it does
+- [Product requirements](docs/PRD.md)
+- [Architecture](docs/architecture.md)
+- [Security model](docs/security.md)
+- [Visual design plan](docs/design.md)
+- [Owner recovery procedure](docs/recovery.md)
+- Original legacy source baseline: `95fc0d8e1fdac47ccbd2d3712866cef40424888d`.
 
-- Register / login with hashed credentials
-- Create or join **private rooms** protected by a PIN
-- Send and receive messages **in real-time** via WebSockets
-- All messages are **encrypted at rest** in the database using Fernet symmetric encryption
-- Encryption keys **rotate every 24 hours** per room
-- Owner can permanently delete a room; members can leave quietly
-- Works on both desktop and mobile (responsive layout)
-- MQTT bridge included for external message routing
+## Local risk-gate tests
 
----
-
-## Tech Stack
-
-| Layer | Tool |
-|---|---|
-| Backend | Flask + Flask-SocketIO |
-| Database | PostgreSQL (via SQLAlchemy + psycopg2) |
-| Encryption | Python `cryptography` — Fernet |
-| Real-time | WebSockets (Socket.IO) |
-| MQTT Bridge | paho-mqtt |
-| Frontend | Vanilla HTML/CSS/JS — VT323 terminal font |
-| Deployment | Gunicorn + gevent (Heroku-ready via Procfile) |
-
----
-
-## How the encryption works
-
-This was the most interesting part to build.
-
-```
-User sends message
-    -> Server picks active RoomKey (rotates every 24h)
-    -> Message JSON is encrypted with that RoomKey (Fernet)
-    -> Encrypted blob is stored in DB
-    -> The RoomKey itself is encrypted using a MASTER_KEY from env
-    -> Only the server (with MASTER_KEY) can decrypt the room key
-    -> Only the room key can decrypt the messages
-```
-
-So even if someone dumps the database, they get encrypted blobs and encrypted keys. Without the `MASTER_KEY` env variable, nothing is readable.
-
----
-
-## Project Structure
-
-```
-Message_APP/
-├── app.py              # All backend logic: routes, models, SocketIO, MQTT
-├── templates/
-│   └── chat.html       # Entire frontend: HTML + CSS + JS in one file
-├── requirements.txt
-├── Procfile            # Gunicorn config for deployment
-└── .gitignore
-```
-
----
-
-## Setup
-
-### 1. Clone and install dependencies
+Use Node.js 24 LTS and npm. Install pinned packages from the lockfile with `npm ci`.
 
 ```bash
-git clone https://github.com/Krishna4311/Message_APP.git
-cd Message_APP
-pip install -r requirements.txt
+npm run typecheck
+npm run test:crypto
+npx playwright install chromium
+npm run test:browser
+npm run typecheck:push
+npm run test:push
 ```
 
-### 2. Set up environment variables
+Browser tests open a local server with synthetic cryptographic test data. The Deno push test uses synthetic keys and builds encrypted requests without sending them. See implementation log for actual test evidence and pending device/hosted checks.
 
-Create a `.env` file in the root:
+## Character skin textures (required for builds)
 
-```
-SECRET_KEY=your_flask_secret_key
-DATABASE_URL=postgresql://user:password@host:port/dbname
-MASTER_KEY=your_fernet_master_key
-BROKER_URL=your_mqtt_broker_url   # optional
-MQTT_USER=your_mqtt_user          # optional
-MQTT_PASS=your_mqtt_password      # optional
-```
+Because this is a public repository, the `skins/` directory is intentionally excluded via `.gitignore`. Before running `npm run dev` or `npm run build`, place two **64×64 slim-arm (Alex-model) Minecraft skin PNG** files in `skins/`:
 
-To generate a valid Fernet master key:
-```python
-from cryptography.fernet import Fernet
-print(Fernet.generate_key().decode())
+```text
+skins/
+  asura4311.png   # Slot A character (desktop left companion & mobile left head)
+  3.png           # Slot B character (desktop right companion & mobile right head)
 ```
 
-### 3. Run locally
+To use different filenames, update the `--skin-texture` and `--head-texture` URLs in [src/features/chat/characters/characters.css](src/features/chat/characters/characters.css) and [src/features/chat/characters/persona-mobile.css](src/features/chat/characters/persona-mobile.css).
 
-```bash
-python app.py
-```
+## Operational boundaries
 
-App runs at `http://localhost:5000`
+The PRD requires verification of a full encrypted legacy backup and recovery key, confirmation of the intended participants, and owner-approved containment before further production migration. Use the local recovery tool in an owner-controlled terminal. No real credentials are required for local risk gates. Do not add data, secrets, or backup archives to Git.
 
-### 4. Deploy (Heroku or similar)
-
-The `Procfile` is already configured:
-```
-web: gunicorn -k gevent -w 1 app:app
-```
-Just set your env vars in the platform dashboard and push.
-
----
-
-## API Endpoints
-
-| Method | Route | Description |
-|---|---|---|
-| POST | `/api/register` | Create a new account (rate-limited: 5/hour) |
-| POST | `/api/login` | Login and create session (rate-limited: 10/min) |
-| GET | `/api/rooms` | Get all rooms the current user belongs to |
-| POST | `/api/create_room` | Create a new room with a name and PIN |
-| POST | `/api/join_room` | Join an existing room using name + PIN |
-| DELETE | `/api/delete_room/<id>` | Owner deletes room; member leaves room |
-| GET | `/api/history/<room_id>` | Fetch last 50 messages (decrypted, chronological) |
-
-### Socket.IO Events
-
-| Event | Direction | Description |
-|---|---|---|
-| `join` | Client → Server | Join a socket room |
-| `send_message` | Client → Server | Send a message (spam-checked: 0.1s cooldown) |
-| `new_message` | Server → Client | Broadcast decrypted message to room |
-| `room_deleted` | Server → All | Notify when a room is deleted |
-
----
-
-## Security choices I made
-
-- Passwords are hashed with Werkzeug's `generate_password_hash` before storing
-- Room keys are encrypted with a master key — keys are never stored in plaintext
-- Keys rotate every 24 hours per room
-- Rate limiting on register (5/hr) and login (10/min) to prevent brute-force
-- Per-user spam throttle on `send_message` (100ms cooldown)
-- Rooms require a PIN to join — not just a room name
-
----
-
-## Things I'd improve
-
-- [ ] PIN is stored in plaintext in the DB — should be hashed like passwords
-- [ ] No read receipts or typing indicators
-- [ ] No image/file sharing support
-- [ ] MQTT `on_message` handler is currently a no-op (`pass`)
-- [ ] Frontend is a single large HTML file — could be split out
-
----
-
-## License
-
-MIT — do whatever you want with it.
+The target free plan must be verified during provisioning. The application must preserve accepted history and safely stop accepting new writes at capacity. Free services can pause or throttle access. Production cutover requires verified migration, authorization checks, actual target device testing and owner approval.

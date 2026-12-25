@@ -1,0 +1,99 @@
+/** Her skin (Slot B / Azure) accent color for the subtle unread indicator. */
+export const PARTNER_ACCENT_HEX = "#96c3cf";
+export const DEFAULT_TITLE = "MESSAGE_GRID";
+export const UNREAD_TITLE = "● MESSAGE_GRID";
+const DEFAULT_ICON = "/icon-192.png";
+
+let sharedAudioContext: AudioContext | null = null;
+
+export interface SoundGateInput {
+  notificationsEnabled: boolean;
+  isDocumentHidden: boolean;
+  hasFocus: boolean;
+}
+
+/** Strict audio gate: plays ONLY when notifications are enabled AND the user
+ * is not actively focused inside the page. Strictly silent otherwise. */
+export function shouldPlayMessageSound({
+  notificationsEnabled,
+  isDocumentHidden,
+  hasFocus,
+}: SoundGateInput): boolean {
+  return notificationsEnabled && (isDocumentHidden || !hasFocus);
+}
+
+/** Generates an inline SVG favicon matching the paired-line app mark with a
+ * subtle dot in her skin accent color. No conversation text or sender data. */
+export function buildFaviconDataUrl(accentHex = PARTNER_ACCENT_HEX): string {
+  const safeColor = /^#[0-9a-f]{6}$/i.test(accentHex)
+    ? accentHex
+    : PARTNER_ACCENT_HEX;
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">` +
+    `<rect width="64" height="64" rx="16" fill="#0e0e0e"/>` +
+    `<rect x="16" y="21" width="26" height="8" rx="4" fill="#f2f2f2"/>` +
+    `<rect x="22" y="35" width="26" height="8" rx="4" fill="#f2f2f2"/>` +
+    `<circle cx="52" cy="12" r="10" fill="${safeColor}"/>` +
+    `</svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+/** Updates the browser tab title and favicon dot subtly when unread. Works
+ * whether notifications are enabled or disabled, and leaks zero content. */
+export function setUnreadIndicator(
+  unread: boolean,
+  accentHex = PARTNER_ACCENT_HEX,
+): void {
+  if (typeof document === "undefined") return;
+  document.title = unread ? UNREAD_TITLE : DEFAULT_TITLE;
+  const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (link) {
+    link.href = unread ? buildFaviconDataUrl(accentHex) : DEFAULT_ICON;
+  }
+}
+
+/** Must be called from a user gesture so browsers allow later chimes. */
+export function unlockNotificationAudio(): void {
+  if (typeof window === "undefined") return;
+  const AudioCtor = window.AudioContext;
+  if (!AudioCtor) return;
+  if (!sharedAudioContext) sharedAudioContext = new AudioCtor();
+  if (sharedAudioContext.state === "suspended") {
+    void sharedAudioContext.resume().catch(() => undefined);
+  }
+}
+
+/** Plays a soft two-note chime via Web Audio API. Zero external audio assets. */
+export function playMessageChime(): boolean {
+  if (typeof window === "undefined") return false;
+  const AudioCtor = window.AudioContext;
+  if (!AudioCtor) return false;
+  try {
+    const context = sharedAudioContext ?? new AudioCtor();
+    sharedAudioContext = context;
+    if (context.state === "suspended") {
+      void context.resume().catch(() => undefined);
+    }
+    const now = context.currentTime;
+    const notes: [number, number][] = [
+      [523.25, 0], // C5
+      [659.25, 0.09], // E5
+    ];
+    for (const [frequency, offset] of notes) {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(frequency, now + offset);
+      gain.gain.setValueAtTime(0.0001, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.06, now + offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.28);
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start(now + offset);
+      oscillator.stop(now + offset + 0.3);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}

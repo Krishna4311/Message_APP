@@ -7,7 +7,9 @@
         content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>MESSAGE_GRID</title>
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <script nonce="{{ script_nonce }}" src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"
+        integrity="sha384-ZCmVL/dTQHh41JxtZe73klDRFSJ/zixGCGt5lhnLQGjSWfAnlXSg+GSnRACaK5lc"
+        crossorigin="anonymous"></script>
     <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
 
     <style>
@@ -416,59 +418,9 @@
                 style="width: 100%; margin-bottom: 20px;">
 
             <div style="display: flex; gap: 10px;">
-                <button class="action-btn" style="flex: 1;" onclick="handleLogin()">
+                <button class="action-btn" id="login-btn" style="flex: 1;">
                     LOGIN
                 </button>
-                <button class="action-btn" style="flex: 1; border-color: #555; color: #aaa;" onclick="handleRegister()">
-                    REGISTER
-                </button>
-            </div>
-        </div>
-
-        <div id="create-room-view" class="modal-box hidden">
-            <h2>New Secure Channel</h2>
-            <input type="text" id="room-name-input" placeholder="Channel Name..."
-                style="width: 100%; margin-bottom: 10px;">
-
-            <input type="password" id="room-pin-input" placeholder="Set Access PIN..."
-                style="width: 100%; margin-bottom: 20px;" maxlength="6">
-
-            <button class="action-btn" style="width: 100%; padding: 10px; margin-bottom: 10px;"
-                onclick="handleCreateRoom()">INITIALIZE</button>
-            <button class="action-btn" style="width: 100%; border-color: #555; color: #777;"
-                onclick="closeModal()">ABORT</button>
-        </div>
-
-        <div id="join-room-view" class="modal-box hidden">
-            <h2>Join Frequency</h2>
-            <input type="text" id="join-room-name" placeholder="Channel Name..."
-                style="width: 100%; margin-bottom: 10px;">
-
-            <input type="password" id="join-room-pin" placeholder="Enter Access PIN..."
-                style="width: 100%; margin-bottom: 20px;" maxlength="6">
-
-            <button class="action-btn" style="width: 100%; padding: 10px; margin-bottom: 10px;"
-                onclick="handleJoinRoom()">CONNECT</button>
-            <button class="action-btn" style="width: 100%; border-color: #555; color: #777;"
-                onclick="closeModal()">ABORT</button>
-        </div>
-
-        <div id="delete-confirm-view" class="modal-box hidden">
-            <h2 id="delete-modal-title" style="color: var(--danger-red); text-shadow: 0 0 5px var(--danger-red);">
-                WARNING</h2>
-            <div style="margin: 20px 0; font-size: 18px; color: var(--terminal-green); line-height: 1.4;">
-                <span id="delete-modal-desc">Action description...</span>
-                <br><br>
-                <span id="delete-target-name"
-                    style="color: white; font-weight: bold; font-size: 22px; border-bottom: 1px dashed #fff; padding-bottom: 2px;">CHANNEL_NAME</span>
-                <br><br>
-                <span id="delete-modal-sub" style="font-size: 14px; opacity: 0.7;">*Irreversible.*</span>
-            </div>
-            <div style="display: flex; gap: 10px; margin-top: 30px;">
-                <button id="delete-confirm-btn" class="action-btn danger" onclick="executeDelete()"
-                    style="flex: 1;">CONFIRM</button>
-                <button class="action-btn" onclick="closeModal()"
-                    style="flex: 1; border-color: #555; color: #777;">CANCEL</button>
             </div>
         </div>
     </div>
@@ -476,289 +428,258 @@
     <div id="sidebar">
         <div class="sidebar-header">
             <span>GRID</span>
-            <button class="action-btn" onclick="toggleSidebar()" style="font-size: 24px; border:none;">&times;</button>
+            <button class="action-btn" id="close-sidebar" style="font-size: 24px; border:none;">&times;</button>
         </div>
-        <div style="padding: 10px; display: flex; gap: 5px;">
-            <button class="action-btn" style="flex: 1;" onclick="showModal('create-room-view')">+ CREATE</button>
-            <button class="action-btn" style="flex: 1;" onclick="showModal('join-room-view')">&gt; JOIN</button>
+        <div style="padding: 10px;">
+            <button class="action-btn" id="logout-btn">SIGN OUT</button>
         </div>
         <div class="room-list" id="room-list-container"></div>
         <div style="padding: 15px; font-size: 14px; text-align: center; border-top: 1px dashed #333; opacity: 0.5;">
-            STATUS: ENCRYPTED
+            ENCRYPTED AT REST
         </div>
     </div>
 
     <div id="main-view">
         <div class="chat-header">
-            <button class="mobile-menu-btn" onclick="toggleSidebar()">[ &#9776; ]</button>
+            <button class="mobile-menu-btn" id="open-sidebar">[ &#9776; ]</button>
             <h3 id="current-room-label">SELECT A CHANNEL</h3>
         </div>
 
         <div id="chat-feed"></div>
 
         <div class="input-area">
-            <input type="text" id="message-input" placeholder="Transmit secure data..."
-                onkeypress="if(event.key==='Enter') sendMessage()" autocomplete="off">
-            <button class="send-btn" onclick="sendMessage()">SEND</button>
+            <input type="text" id="message-input" placeholder="Write a message..." disabled autocomplete="off">
+            <button class="send-btn" id="send-btn" disabled>SEND</button>
         </div>
     </div>
 
-    <script>
-        const socket = io();
+    <script nonce="{{ script_nonce }}">
+        const socket = io({ autoConnect: false });
         let currentUser = null;
         let currentRoomId = null;
-        let roomToDeleteId = null;
-
-        // --- NEW/UPDATED VARIABLES ---
+        let sessionGeneration = 0;
+        let historyGeneration = 0;
+        let liveBuffer = null;
+        let sendPending = false;
         let lastRenderedDate = null;
-        let currentDateBlock = null; // Tracks the current <div> group for the date
+        let currentDateBlock = null;
 
-        // --- NEW HELPER FUNCTION ---
         function getFriendlyDateLabel(dateStr) {
-            // dateStr comes from backend as "YYYY-MM-DD"
-            const dateObj = new Date(dateStr);
+            const [year, month, day] = dateStr.split("-").map(Number);
+            const dateObj = new Date(year, month - 1, day);
             const today = new Date();
             const yesterday = new Date();
             yesterday.setDate(today.getDate() - 1);
-
-            // Reset times to midnight for accurate comparison
-            const d = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate());
             const t = new Date(today.getFullYear(), today.getMonth(), today.getDate());
             const y = new Date(yesterday.getFullYear(), yesterday.getMonth(), yesterday.getDate());
-
-            if (d.getTime() === t.getTime()) return "TODAY";
-            if (d.getTime() === y.getTime()) return "YESTERDAY";
-
-            // Otherwise return date string
+            if (dateObj.getTime() === t.getTime()) return "TODAY";
+            if (dateObj.getTime() === y.getTime()) return "YESTERDAY";
             return dateStr;
         }
 
-        window.onload = function () {
-            const savedUser = localStorage.getItem("ghost_user");
-            if (savedUser) {
-                currentUser = JSON.parse(savedUser);
-                document.getElementById("modal-overlay").classList.add("hidden");
-                loadRoomList();
-            }
-        };
-
-        // --- AUTH (UPDATED) ---
-        // --- NEW REGISTER FUNCTION ---
-        async function handleRegister() {
-            const username = document.getElementById("username-input").value.trim();
-            const password = document.getElementById("password-input").value.trim();
-
-            if (!username || !password) return alert("Credentials required.");
-
-            try {
-                const response = await fetch('/api/register', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ username, password })
-                });
-
-                const data = await response.json();
-
-                if (response.ok) {
-                    alert("Identity Created. You may now Login.");
-                } else {
-                    alert("Registration Failed: " + data.error);
-                }
-            } catch (err) {
-                alert("Connection Error: " + err.message);
-            }
+        function setComposerEnabled(enabled) {
+            document.getElementById("message-input").disabled = !enabled;
+            document.getElementById("send-btn").disabled = !enabled || sendPending;
         }
+
+        function clearFeed() {
+            document.getElementById("chat-feed").replaceChildren();
+            seenMessageIds.clear();
+            lastRenderedDate = null;
+            currentDateBlock = null;
+        }
+
+        function clearSessionView() {
+            sessionGeneration++;
+            historyGeneration++;
+            currentUser = null;
+            currentRoomId = null;
+            liveBuffer = null;
+            sendPending = false;
+            socket.disconnect();
+            clearFeed();
+            document.getElementById("room-list-container").replaceChildren();
+            document.getElementById("current-room-label").textContent = "SELECT A CHANNEL";
+            document.getElementById("message-input").value = "";
+            document.getElementById("password-input").value = "";
+            document.getElementById("modal-overlay").classList.remove("hidden");
+            setComposerEnabled(false);
+        }
+
+        async function restoreSession() {
+            const generation = sessionGeneration;
+            const response = await fetch("/api/session", { credentials: "same-origin" });
+            if (generation !== sessionGeneration) return;
+            if (response.status === 401) {
+                clearSessionView();
+                return;
+            }
+            if (!response.ok) throw new Error("Could not validate session");
+            const data = await response.json();
+            if (generation !== sessionGeneration) return;
+            currentUser = { id: data.user_id, username: data.username };
+            await loadRoomList(generation);
+        }
+
+        window.addEventListener("load", () => {
+            try { localStorage.removeItem("ghost_user"); } catch {}
+            restoreSession().catch(() => clearSessionView());
+        });
 
         async function handleLogin() {
+            const button = document.getElementById("login-btn");
+            if (button.disabled) return;
             const username = document.getElementById("username-input").value.trim();
-            const password = document.getElementById("password-input").value.trim();
-
+            const password = document.getElementById("password-input").value;
             if (!username || !password) return alert("Credentials required.");
-
+            button.disabled = true;
+            sessionGeneration++;
             try {
-                const response = await fetch('/api/login', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ username: username, password: password }), // Send both
-                    credentials: 'same-origin'
+                const response = await fetch("/api/login", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ username, password }),
+                    credentials: "same-origin"
                 });
-
                 if (!response.ok) {
-                    const err = await response.json();
-                    throw new Error(err.error || "Connection Refused");
+                    alert(response.status === 429 ? "Too many attempts. Try again later." : "Sign in failed.");
+                    return;
                 }
-
-                const data = await response.json();
-                currentUser = { id: data.user_id, username: data.username };
-                localStorage.setItem("ghost_user", JSON.stringify(currentUser));
-                document.getElementById("modal-overlay").classList.add("hidden");
-                loadRoomList();
-            } catch (err) { alert("Login Failed: " + err.message); }
+                document.getElementById("password-input").value = "";
+                await restoreSession();
+            } catch {
+                alert("Could not sign in. Please try again.");
+            } finally {
+                button.disabled = false;
+            }
         }
 
-        // --- ROOMS ---
-        async function loadRoomList() {
-            try {
-                const response = await fetch('/api/rooms', { credentials: 'same-origin' });
-                if (response.status === 401) return logout();
-                const rooms = await response.json();
-                renderRoomList(rooms);
-            } catch (err) { console.error("Failed to load rooms", err); }
+        async function loadRoomList(generation) {
+            const response = await fetch("/api/rooms", { credentials: "same-origin" });
+            if (generation !== sessionGeneration) return;
+            if (response.status === 401) return clearSessionView();
+            if (!response.ok) throw new Error("Could not load conversation");
+            const rooms = await response.json();
+            if (generation !== sessionGeneration) return;
+            if (rooms.length !== 1) throw new Error("Conversation unavailable");
+            const room = rooms[0];
+            const item = document.createElement("div");
+            item.className = "room-item active";
+            item.textContent = room.name;
+            document.getElementById("room-list-container").replaceChildren(item);
+            currentRoomId = room.id;
+            document.getElementById("current-room-label").textContent = room.name;
+            document.getElementById("modal-overlay").classList.add("hidden");
+            socket.connect();
         }
 
-        function renderRoomList(rooms) {
-            const container = document.getElementById("room-list-container");
-            container.innerHTML = "";
-
-            rooms.forEach(room => {
-                const div = document.createElement("div");
-                div.className = `room-item ${currentRoomId === room.id ? 'active' : ''}`;
-                div.style.display = "flex";
-                div.style.justifyContent = "space-between";
-                div.style.alignItems = "center";
-
-                // Room Name Clickable
-                const nameSpan = document.createElement("span");
-                nameSpan.innerText = room.name;
-                nameSpan.onclick = () => enterRoom(room.id, room.name);
-                nameSpan.style.flex = "1";
-                div.appendChild(nameSpan);
-
-                // CHECK OWNERSHIP
-                // (Assuming currentUser has {id: 1, ...})
-                const isOwner = (room.created_by === currentUser.id);
-
-                const delBtn = document.createElement("button");
-
-                if (isOwner) {
-                    // OWNER: Red X
-                    delBtn.innerText = "×";
-                    delBtn.style.color = "#ff3333"; // Red
-                    delBtn.title = "Delete Channel Permanently";
-                } else {
-                    // MEMBER: Gray Minus or Exit icon
-                    delBtn.innerText = "−";
-                    delBtn.style.color = "#888"; // Gray
-                    delBtn.title = "Leave Channel";
-                }
-
-                delBtn.style.background = "none";
-                delBtn.style.border = "none";
-                delBtn.style.fontSize = "22px";
-                delBtn.style.cursor = "pointer";
-                delBtn.style.fontWeight = "bold";
-                delBtn.style.padding = "0 10px";
-
-                delBtn.onclick = (e) => {
-                    e.stopPropagation();
-                    confirmDelete(room.id, room.name, isOwner);
-                };
-
-                div.appendChild(delBtn);
-                container.appendChild(div);
+        function socketRequest(event, payload) {
+            return new Promise((resolve, reject) => {
+                const timeout = setTimeout(() => reject(new Error("Request timed out")), 10000);
+                socket.emit(event, payload, (result) => {
+                    clearTimeout(timeout);
+                    resolve(result);
+                });
             });
         }
 
-        // --- CUSTOM DELETE LOGIC ---
-        function confirmDelete(id, name, isOwner) {
-            roomToDeleteId = id;
-            document.getElementById("delete-target-name").innerText = name;
-
-            // DYNAMIC MODAL TEXT
-            if (isOwner) {
-                document.getElementById("delete-modal-title").innerText = "SYSTEM WARNING";
-                document.getElementById("delete-modal-desc").innerText = "Terminate this channel for ALL users?";
-                document.getElementById("delete-modal-sub").innerText = "*Cannot be undone.*";
-                document.getElementById("delete-confirm-btn").innerText = "TERMINATE";
-            } else {
-                document.getElementById("delete-modal-title").innerText = "LEAVE CHANNEL";
-                document.getElementById("delete-modal-desc").innerText = "Disconnect from this channel?";
-                document.getElementById("delete-modal-sub").innerText = "*You can rejoin later.*";
-                document.getElementById("delete-confirm-btn").innerText = "LEAVE";
-            }
-
-            showModal("delete-confirm-view");
-        }
-
-        async function executeDelete() {
-            if (!roomToDeleteId) return;
+        async function loadHistory() {
+            const generation = sessionGeneration;
+            const revision = ++historyGeneration;
+            const buffer = [];
+            liveBuffer = buffer;
+            setComposerEnabled(false);
             try {
-                const res = await fetch(`/api/delete_room/${roomToDeleteId}`, {
-                    method: 'DELETE', credentials: 'same-origin'
-                });
-                if (!res.ok) {
-                    const data = await res.json();
-                    alert(data.error || "Failed to delete");
-                } else {
-                    const data = await res.json();
-                    // If I just left (soft delete), reload list manually
-                    if (data.mode === 'left') {
-                        loadRoomList();
-                        if (currentRoomId === roomToDeleteId) {
-                            document.getElementById("chat-feed").innerHTML = "";
-                            document.getElementById("current-room-label").innerText = "DISCONNECTED";
-                            currentRoomId = null;
-                        }
-                    }
-                    closeModal();
+                const joined = await socketRequest("join", { room_id: currentRoomId });
+                if (generation !== sessionGeneration || revision !== historyGeneration) return;
+                if (!joined?.success) {
+                    clearSessionView();
+                    return;
                 }
-            } catch (e) { alert("Connection Error"); }
-        }
-
-        // --- CHAT LOGIC ---
-        async function enterRoom(roomId, roomName) {
-            currentRoomId = roomId;
-            document.getElementById("current-room-label").innerText = roomName;
-            document.getElementById("chat-feed").innerHTML = "";
-
-            // --- RESET TRACKERS ---
-            lastRenderedDate = null;
-            currentDateBlock = null;
-            // ----------------------
-
-            if (window.innerWidth <= 768) {
-                document.getElementById("sidebar").classList.remove("open");
-            }
-
-            loadRoomList();
-            socket.emit('join', { room_id: roomId });
-
-            try {
-                const response = await fetch(`/api/history/${roomId}`, { credentials: 'same-origin' });
+                const response = await fetch(`/api/history/${currentRoomId}`, {
+                    credentials: "same-origin"
+                });
+                if (generation !== sessionGeneration || revision !== historyGeneration) return;
+                if (response.status === 401 || response.status === 403) return clearSessionView();
+                if (!response.ok) throw new Error("Could not load conversation");
                 const messages = await response.json();
-                messages.forEach(msg => appendMessage(msg));
-            } catch (err) { console.error("History load failed"); }
+                if (generation !== sessionGeneration || revision !== historyGeneration) return;
+                clearFeed();
+                messages.concat(buffer).sort((a, b) => a.id - b.id).forEach(appendMessage);
+                setComposerEnabled(socket.connected);
+            } catch {
+                if (generation === sessionGeneration && revision === historyGeneration) {
+                    alert("Could not load the conversation. Reconnect or refresh to try again.");
+                }
+            } finally {
+                if (liveBuffer === buffer) liveBuffer = null;
+            }
         }
 
-        function sendMessage() {
-            const input = document.getElementById("message-input");
-            const text = input.value.trim();
-            if (!text || !currentRoomId) return;
-            socket.emit('send_message', { room_id: currentRoomId, sender: currentUser.username, message: text });
-            input.value = ""; input.focus();
-        }
-
-        socket.on('new_message', (data) => {
-            // SECURITY FIX: Only show message if we are currently IN that room
-            if (currentRoomId === data.room_id) {
-                appendMessage(data);
-            } else {
-                // Optional: You could play a notification sound here later
-                console.log("Background message received for room:", data.room_id);
+        socket.on("connect", () => {
+            if (currentUser && currentRoomId) loadHistory();
+        });
+        socket.on("disconnect", (reason) => {
+            historyGeneration++;
+            liveBuffer = null;
+            setComposerEnabled(false);
+            if (reason === "io server disconnect") clearSessionView();
+        });
+        socket.on("connect_error", () => {
+            setComposerEnabled(false);
+            if (currentUser) {
+                const generation = sessionGeneration;
+                fetch("/api/session", { credentials: "same-origin" }).then(response => {
+                    if (generation === sessionGeneration && response.status === 401) clearSessionView();
+                }).catch(() => {});
             }
         });
 
-        socket.on('room_deleted', (data) => {
-            // 1. Refresh the list (The deleted room will vanish from the list)
-            loadRoomList();
-
-            // 2. If I am currently INSIDE that room, kick me out to the main screen
-            if (currentRoomId === data.room_id) {
-                document.getElementById("chat-feed").innerHTML = "";
-                document.getElementById("current-room-label").innerText = "CHANNEL TERMINATED";
-                currentRoomId = null;
-                alert("This room was deleted by the owner.");
+        window.addEventListener("focus", () => {
+            if (currentUser) {
+                const generation = sessionGeneration;
+                fetch("/api/session", { credentials: "same-origin" }).then(response => {
+                    if (generation === sessionGeneration && response.status === 401) clearSessionView();
+                }).catch(() => {});
             }
+        });
+
+        async function sendMessage() {
+            const input = document.getElementById("message-input");
+            const text = input.value;
+            if (!text.trim() || input.disabled || !currentUser || !socket.connected || sendPending) return;
+            const generation = sessionGeneration;
+            sendPending = true;
+            document.getElementById("send-btn").disabled = true;
+            try {
+                const result = await socketRequest("send_message", {
+                    room_id: currentRoomId,
+                    message: text
+                });
+                if (generation !== sessionGeneration) return;
+                if (!result?.success) {
+                    if (result?.error === "Unauthorized") return clearSessionView();
+                    alert(result?.error || "Could not send message.");
+                } else if (input.value === text) {
+                    input.value = "";
+                }
+            } catch {
+                if (generation === sessionGeneration) {
+                    alert("Send status is unknown. Check the conversation before trying again.");
+                }
+            } finally {
+                if (generation === sessionGeneration) {
+                    sendPending = false;
+                    document.getElementById("send-btn").disabled = input.disabled;
+                    if (!input.disabled) input.focus();
+                }
+            }
+        }
+
+        socket.on("new_message", (data) => {
+            if (!currentUser || currentRoomId !== data.room_id) return;
+            if (liveBuffer) liveBuffer.push(data);
+            else appendMessage(data);
         });
 
         // Global Set to store message IDs
@@ -848,60 +769,29 @@
         // --- UTILS ---
         function toggleSidebar() { document.getElementById("sidebar").classList.toggle("open"); }
 
-        function showModal(id) {
-            document.getElementById("modal-overlay").classList.remove("hidden");
-            const boxes = document.querySelectorAll(".modal-box");
-            boxes.forEach(box => box.classList.add("hidden"));
-            document.getElementById(id).classList.remove("hidden");
-        }
-
-        function closeModal() { document.getElementById("modal-overlay").classList.add("hidden"); }
-        function logout() { localStorage.removeItem("ghost_user"); location.reload(); }
-
-        // --- WRAPPERS FOR API ---
-        async function handleCreateRoom() {
-            const name = document.getElementById("room-name-input").value.trim();
-            const pin = document.getElementById("room-pin-input").value.trim();
-
-            if (!name || !pin) return alert("Name and PIN required.");
-
-            // Send both name and PIN
-            await fetch('/api/create_room', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name, pin })
-            })
-                .then(async (res) => {
-                    if (res.ok) {
-                        closeModal();
-                        loadRoomList();
-                    } else {
-                        const d = await res.json();
-                        alert(d.error);
-                    }
+        async function logout() {
+            clearSessionView();
+            try {
+                const response = await fetch("/api/logout", {
+                    method: "POST", credentials: "same-origin"
                 });
-        }
-        async function handleJoinRoom() {
-            const name = document.getElementById("join-room-name").value.trim();
-            const pin = document.getElementById("join-room-pin").value.trim();
-
-            if (!name || !pin) return alert("Name and PIN required.");
-
-            // Send both name and PIN
-            const res = await fetch('/api/join_room', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ room_name: name, pin: pin })
-            });
-
-            const data = await res.json();
-            if (res.ok) {
-                closeModal();
-                loadRoomList();
-                enterRoom(data.room_id, data.name || name);
+                if (!response.ok) throw new Error("Sign out failed");
+            } catch {
+                alert("Could not reach the server to sign out. Try again when connected.");
             }
-            else alert(data.error); // Will show "Incorrect Room PIN" if wrong
         }
+
+        document.getElementById("login-btn").addEventListener("click", handleLogin);
+        document.getElementById("password-input").addEventListener("keydown", event => {
+            if (event.key === "Enter") handleLogin();
+        });
+        document.getElementById("logout-btn").addEventListener("click", logout);
+        document.getElementById("close-sidebar").addEventListener("click", toggleSidebar);
+        document.getElementById("open-sidebar").addEventListener("click", toggleSidebar);
+        document.getElementById("send-btn").addEventListener("click", sendMessage);
+        document.getElementById("message-input").addEventListener("keydown", event => {
+            if (event.key === "Enter") sendMessage();
+        });
     </script>
 </body>
 

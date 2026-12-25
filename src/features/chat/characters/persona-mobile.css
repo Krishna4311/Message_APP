@@ -1,0 +1,96 @@
+/* Featherlight flat 2D persona heads for mobile/tablet headers (<1200px).
+   No preserve-3d, no CSS filter, and no infinite animation loop. */
+.persona-mobile {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  padding-inline: 4px;
+  pointer-events: none;
+}
+
+@media (min-width: 1200px) and (min-height: 460px) {
+  .persona-mobile {
+    display: none;
+  }
+}
+
+.persona-mobile-head {
+  position: relative;
+  display: block;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background-color: #171717;
+  isolation: isolate;
+}
+
+.persona-mobile-a {
+  --head-texture: url("../../../../skins/asura4311.png");
+  --head-accent: #ce9fc7;
+}
+
+.persona-mobile-b {
+  --head-texture: url("../../../../skins/3.png");
+  --head-accent: #96c3cf;
+}
+
+/* Front face of the 8x8 head in a 64x64 Minecraft skin atlas (scale 3.5x = 28px).
+   Base layer UV: (8, 8). Outer hair/hat layer UV: (40, 8). */
+.persona-mobile-base,
+.persona-mobile-outer {
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  background-image: var(--head-texture);
+  background-size: 224px 224px;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+
+.persona-mobile-base {
+  background-position: -28px -28px;
+}
+
+.persona-mobile-outer {
+  background-position: -140px -28px;
+  transform: scale(1.06);
+}
+
+/* Faint, noticeable STATIC glow when online — zero animation frames on mobile. */
+.persona-mobile-head.is-online::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 10px;
+  z-index: -1;
+  background: radial-gradient(
+    circle at center,
+    color-mix(in srgb, var(--head-accent) 44%, transparent) 0%,
+    color-mix(in srgb, var(--head-accent) 18%, transparent) 55%,
+    transparent 100%
+  );
+  box-shadow: 0 0 10px color-mix(in srgb, var(--head-accent) 30%, transparent);
+}
+
+@media (max-width: 340px) {
+  .persona-mobile {
+    gap: 8px;
+    padding-inline: 2px;
+  }
+  .persona-mobile-head {
+    width: 26px;
+    height: 26px;
+  }
+  .persona-mobile-base,
+  .persona-mobile-outer {
+    background-size: 208px 208px;
+  }
+  .persona-mobile-base {
+    background-position: -26px -26px;
+  }
+  .persona-mobile-outer {
+    background-position: -130px -26px;
+  }
+}

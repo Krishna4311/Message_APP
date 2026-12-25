@@ -4,3 +4,21 @@ instance/
 *.db
 .DS_Store
 .vscode/
+# Local credentials, data and build output
+.env.*
+*.env
+!.env.example
+.private/
+backups/
+*.dump
+*.backup
+*.sqlite*
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+.venv/
+.wrangler/
+supabase/.temp/
+skins/
