@@ -31,6 +31,7 @@ export interface SettingsViewProps {
   onLock: () => void;
   onSignOut: () => void;
   onToggleNotifications?: () => void | Promise<void>;
+  onTestSound?: () => void;
   onRevokeDevice?: (id: string) => void | Promise<void>;
   onExport?: () => void | Promise<void>;
   onForgetDevice?: () => void | Promise<void>;
@@ -80,6 +81,7 @@ export function SettingsView({
   onLock,
   onSignOut,
   onToggleNotifications,
+  onTestSound,
   onRevokeDevice,
   onExport,
   onForgetDevice,
@@ -428,6 +430,17 @@ export function SettingsView({
             <p className="helper-text">
               Notification settings are unavailable.
             </p>
+          )}
+          {notificationState === "enabled" && onTestSound && (
+            <div className="settings-action-row">
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={onTestSound}
+              >
+                Test sound
+              </button>
+            </div>
           )}
         </section>
         <section

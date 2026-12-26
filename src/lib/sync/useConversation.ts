@@ -52,10 +52,16 @@ export function useConversation(
   const [draft, setDraft] = useState("");
   const [initialRead, setInitialRead] = useState<number | null>(null);
   const [onlineIds, setOnlineIds] = useState<string[]>([]);
-  const [pageVisible, setPageVisible] = useState(
-    () =>
-      typeof document === "undefined" || document.visibilityState === "visible",
+  const [partnerLastSeenAt, setPartnerLastSeenAt] = useState<string | null>(
+    null,
   );
+  const [pageFocused, setPageFocused] = useState(
+    () =>
+      typeof document === "undefined" ||
+      (document.visibilityState === "visible" && document.hasFocus()),
+  );
+  const lastTouchAt = useRef(0);
+  const wasPartnerFocused = useRef(false);
   const [incomingAlert, setIncomingAlert] = useState<{
     id: string;
     seq: number;
@@ -386,9 +392,35 @@ export function useConversation(
         }
       },
     );
+    const syncOwnSeen = (force = false) => {
+      if (!navigator.onLine) return;
+      const now = Date.now();
+      if (!force && now - lastTouchAt.current < 60_000) return;
+      lastTouchAt.current = now;
+      void api.touchPresence().then((seenAt) => {
+        if (active.current && seenAt) setPartnerLastSeenAt(seenAt);
+      });
+    };
+    const refreshPartnerSeen = () => {
+      if (!navigator.onLine) return;
+      void api.partnerLastSeen().then((seenAt) => {
+        if (active.current && seenAt) setPartnerLastSeenAt(seenAt);
+      });
+    };
     const presenceSub = api.subscribePresence(profile.user_id, (ids) => {
-      if (active.current) setOnlineIds(ids);
+      if (!active.current) return;
+      const isPartnerNow = Boolean(
+        profile.partner_id && ids.includes(profile.partner_id),
+      );
+      if (wasPartnerFocused.current && !isPartnerNow) {
+        // Reflect immediate blur/close locally while reconciling with server.
+        setPartnerLastSeenAt(new Date().toISOString());
+        refreshPartnerSeen();
+      }
+      wasPartnerFocused.current = isPartnerNow;
+      setOnlineIds(ids);
     });
+    syncOwnSeen(true);
     void readQueue().then(flush).catch(handleError);
     void readDraft(profile.user_id)
       .then(async (saved) => {
@@ -407,29 +439,56 @@ export function useConversation(
       })
       .catch(handleError);
     void catchUp();
+    const isCurrentlyFocused = () =>
+      document.visibilityState === "visible" && document.hasFocus();
     const online = () => {
-      presenceSub.setActive(document.visibilityState === "visible");
+      const focused = isCurrentlyFocused();
+      setPageFocused(focused);
+      presenceSub.setFocused(focused);
+      if (focused) syncOwnSeen(false);
+      else refreshPartnerSeen();
       void catchUp();
       void flush();
     };
     const offline = () => {
-      presenceSub.setActive(false);
+      setPageFocused(false);
+      presenceSub.setFocused(false);
       setConnection("offline");
+    };
+    const onFocus = () => {
+      setPageFocused(isCurrentlyFocused());
+      presenceSub.setFocused(isCurrentlyFocused());
+      syncOwnSeen(true);
+      refreshPartnerSeen();
+    };
+    const onBlur = () => {
+      setPageFocused(false);
+      presenceSub.setFocused(false);
+      syncOwnSeen(true);
     };
     const visible = () => {
       const isVisible = document.visibilityState === "visible";
-      setPageVisible(isVisible);
-      presenceSub.setActive(isVisible);
+      const focused = isVisible && document.hasFocus();
+      setPageFocused(focused);
+      presenceSub.setFocused(focused);
+      syncOwnSeen(true);
       if (isVisible) online();
     };
     window.addEventListener("online", online);
     window.addEventListener("offline", offline);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("pagehide", onBlur);
     window.addEventListener("beforeunload", offline);
     document.addEventListener("visibilitychange", visible);
     const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible" && navigator.onLine) {
+      if (navigator.onLine) {
         if (Date.now() >= retryAt.current) void catchUp();
-        void flush();
+        if (document.visibilityState === "visible") {
+          void flush();
+          if (document.hasFocus()) syncOwnSeen(false);
+          else refreshPartnerSeen();
+        }
       }
     }, 12000);
     return () => {
@@ -441,10 +500,23 @@ export function useConversation(
       window.clearInterval(timer);
       window.removeEventListener("online", online);
       window.removeEventListener("offline", offline);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("pagehide", onBlur);
       window.removeEventListener("beforeunload", offline);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [api, catchUp, flush, handleError, keys, profile.user_id, readQueue, updateReceipts]);
+  }, [
+    api,
+    catchUp,
+    flush,
+    handleError,
+    keys,
+    profile.partner_id,
+    profile.user_id,
+    readQueue,
+    updateReceipts,
+  ]);
   const flushDraft = useCallback(() => {
     window.clearTimeout(draftTimer.current);
     draftTimer.current = undefined;
@@ -761,7 +833,7 @@ export function useConversation(
   const partnerOnline = Boolean(
     profile.partner_id && onlineIds.includes(profile.partner_id),
   );
-  const ownOnline = connection === "online" && pageVisible;
+  const ownOnline = connection === "online" && pageFocused;
   const presence = useMemo(
     () => ({
       A: ownSlot === "A" ? ownOnline : ownSlot === "B" ? partnerOnline : false,
@@ -773,6 +845,8 @@ export function useConversation(
     messages,
     ownSlot,
     presence,
+    partnerFocused: partnerOnline,
+    partnerLastSeenAt,
     incomingAlert,
     connection,
     loading,

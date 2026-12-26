@@ -422,24 +422,43 @@
   .desktop-partner-pill {
     position: absolute;
     top: 10px;
-    left: 18px;
+    left: 50%;
+    transform: translateX(-50%);
     z-index: 2;
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    padding: 4px 10px;
+    gap: 8px;
+    max-width: calc(100% - 36px);
+    padding: 5px 12px;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    background: color-mix(in srgb, var(--surface) 90%, transparent);
     border: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
     box-shadow: var(--shadow);
     color: var(--text);
     font-size: 13px;
     font-weight: 700;
     line-height: 1.2;
+    white-space: nowrap;
     pointer-events: none;
+  }
+  .pill-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pill-status {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--secondary);
+    font-variant-numeric: tabular-nums;
+  }
+  .pill-status-online {
+    color: var(--accent);
   }
   .pill-dot-online {
     background: var(--accent);
+  }
+  .pill-dot-away {
+    background: var(--secondary);
   }
 }
 .message-actions {

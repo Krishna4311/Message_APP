@@ -50,6 +50,8 @@ export function Conversation({
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string>();
   const lastAlertId = useRef<string | null>(null);
+  const unreadCountRef = useRef(0);
+  const hadGestureRef = useRef(false);
   const notificationRef = useRef<NotificationState>("disabled");
   notificationRef.current = notification;
   useEffect(() => {
@@ -60,14 +62,20 @@ export function Conversation({
     let active = true;
     void stateOfNotifications(api)
       .then((state) => {
-        if (active) setNotification(state);
+        if (!active) return;
+        setNotification(state);
+        if (state === "enabled" && hadGestureRef.current) {
+          unlockNotificationAudio();
+        }
       })
       .catch(() => undefined);
     const unlockAudio = () => {
+      hadGestureRef.current = true;
       if (notificationRef.current === "enabled") unlockNotificationAudio();
     };
     const clearIfActive = () => {
       if (document.visibilityState === "visible" && document.hasFocus()) {
+        unreadCountRef.current = 0;
         setUnreadIndicator(false);
       }
     };
@@ -82,6 +90,7 @@ export function Conversation({
       window.removeEventListener("focus", clearIfActive);
       document.removeEventListener("visibilitychange", clearIfActive);
       // Strict SEC-05 cleanup: never leave unread indicator on lock/sign-out.
+      unreadCountRef.current = 0;
       setUnreadIndicator(false);
     };
   }, [api]);
@@ -92,10 +101,10 @@ export function Conversation({
     const hidden = document.visibilityState !== "visible";
     const focused = document.hasFocus();
     if (!hidden && focused) return;
-    // Subtle Azure (#96c3cf) title/favicon indicator works even when
-    // notifications are OFF.
-    setUnreadIndicator(true, PARTNER_ACCENT_HEX);
-    // Strict gate: audio plays ONLY when notifications are enabled.
+    // Unread title/favicon indicator works REGARDLESS of notification toggle.
+    unreadCountRef.current += 1;
+    setUnreadIndicator(true, PARTNER_ACCENT_HEX, unreadCountRef.current);
+    // Strict gate: audio plays ONLY when notifications are ON and unfocused.
     if (
       shouldPlayMessageSound({
         notificationsEnabled: notificationRef.current === "enabled",
@@ -103,7 +112,7 @@ export function Conversation({
         hasFocus: focused,
       })
     ) {
-      playMessageChime();
+      void playMessageChime();
     }
   }, [chat.incomingAlert]);
   const reloadSettings = useCallback(async () => {
@@ -181,6 +190,8 @@ export function Conversation({
         ownName={profile.display_name}
         ownSlot={chat.ownSlot}
         presence={chat.presence}
+        partnerFocused={chat.partnerFocused}
+        partnerLastSeenAt={chat.partnerLastSeenAt}
         messages={chat.messages}
         connection={chat.connection}
         loading={chat.loading}
@@ -227,6 +238,7 @@ export function Conversation({
             onLock={() => onLock()}
             onSignOut={onSignOut}
             onToggleNotifications={toggleNotifications}
+            onTestSound={() => void playMessageChime()}
             onRevokeDevice={revoke}
             onExport={() =>
               void chat

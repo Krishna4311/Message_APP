@@ -31,6 +31,16 @@
   .connection-label {
     margin-top: 1px;
     font-size: 11.5px;
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .connection-label .connection-dot {
+    flex: 0 0 7px;
+  }
+  .connection-label .connection-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .header-actions {
     gap: 0;

@@ -22,6 +22,12 @@ export function shouldPlayMessageSound({
   return notificationsEnabled && (isDocumentHidden || !hasFocus);
 }
 
+/** Discreet title badge with zero sender or message content. */
+export function formatUnreadTitle(count = 1): string {
+  const safeCount = Number.isFinite(count) ? Math.floor(count) : 1;
+  return safeCount > 1 ? `● (${safeCount}) ${DEFAULT_TITLE}` : UNREAD_TITLE;
+}
+
 /** Generates an inline SVG favicon matching the paired-line app mark with a
  * subtle dot in her skin accent color. No conversation text or sender data. */
 export function buildFaviconDataUrl(accentHex = PARTNER_ACCENT_HEX): string {
@@ -43,11 +49,13 @@ export function buildFaviconDataUrl(accentHex = PARTNER_ACCENT_HEX): string {
 export function setUnreadIndicator(
   unread: boolean,
   accentHex = PARTNER_ACCENT_HEX,
+  unreadCount = 1,
 ): void {
   if (typeof document === "undefined") return;
-  document.title = unread ? UNREAD_TITLE : DEFAULT_TITLE;
+  document.title = unread ? formatUnreadTitle(unreadCount) : DEFAULT_TITLE;
   const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
   if (link) {
+    link.type = unread ? "image/svg+xml" : "image/png";
     link.href = unread ? buildFaviconDataUrl(accentHex) : DEFAULT_ICON;
   }
 }
@@ -63,8 +71,10 @@ export function unlockNotificationAudio(): void {
   }
 }
 
-/** Plays a soft two-note chime via Web Audio API. Zero external audio assets. */
-export function playMessageChime(): boolean {
+/** Plays a soft two-note chime via Web Audio API. Zero external audio assets.
+ * Awaits AudioContext.resume() when suspended so notes are never silently
+ * dropped before browser audio hardware wakes. */
+export async function playMessageChime(): Promise<boolean> {
   if (typeof window === "undefined") return false;
   const AudioCtor = window.AudioContext;
   if (!AudioCtor) return false;
@@ -72,7 +82,7 @@ export function playMessageChime(): boolean {
     const context = sharedAudioContext ?? new AudioCtor();
     sharedAudioContext = context;
     if (context.state === "suspended") {
-      void context.resume().catch(() => undefined);
+      await context.resume();
     }
     const now = context.currentTime;
     const notes: [number, number][] = [
@@ -85,12 +95,12 @@ export function playMessageChime(): boolean {
       oscillator.type = "sine";
       oscillator.frequency.setValueAtTime(frequency, now + offset);
       gain.gain.setValueAtTime(0.0001, now + offset);
-      gain.gain.exponentialRampToValueAtTime(0.06, now + offset + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.28);
+      gain.gain.exponentialRampToValueAtTime(0.08, now + offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.3);
       oscillator.connect(gain);
       gain.connect(context.destination);
       oscillator.start(now + offset);
-      oscillator.stop(now + offset + 0.3);
+      oscillator.stop(now + offset + 0.32);
     }
     return true;
   } catch {

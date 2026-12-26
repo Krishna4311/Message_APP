@@ -22,4 +22,12 @@ test-results/
 .wrangler/
 supabase/.temp/
 skins/
-IMPLEMENTATION_LOG.md
+
+# Local-only documentation and tests (keep only README.md on GitHub)
+*.md
+!README.md
+docs/
+tests/
+supabase/tests/
+playwright.config.ts
+vitest.config.ts

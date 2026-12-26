@@ -19,6 +19,8 @@ const CONNECTION_LABELS: Record<Connection, string> = {
 export interface ChatHeaderProps {
   partnerName: string;
   connection: Connection;
+  partnerStatus?: string | null;
+  partnerFocused?: boolean;
   presence?: { A: boolean; B: boolean };
   isWideDesktop: boolean;
   searchOpen: boolean;
@@ -32,6 +34,8 @@ export interface ChatHeaderProps {
 export function ChatHeader({
   partnerName,
   connection,
+  partnerStatus,
+  partnerFocused,
   presence,
   isWideDesktop,
   searchOpen,
@@ -51,12 +55,14 @@ export function ChatHeader({
         <div className="chat-heading">
           <h1>{partnerName}</h1>
           <p
-            className={`connection-label connection-${connection}`}
-            title={`${partnerName} — ${CONNECTION_LABELS[connection]}`}
+            className={`connection-label ${connection === "offline" ? "connection-offline" : partnerFocused ? "connection-online" : partnerStatus ? "connection-away" : `connection-${connection}`}`}
+            title={`${partnerName} — ${connection === "offline" ? CONNECTION_LABELS.offline : (partnerStatus ?? CONNECTION_LABELS[connection])}`}
           >
             <span className="connection-dot" aria-hidden="true" />
             <span className="connection-text">
-              {CONNECTION_LABELS[connection]}
+              {connection === "offline"
+                ? CONNECTION_LABELS.offline
+                : (partnerStatus ?? CONNECTION_LABELS[connection])}
             </span>
           </p>
         </div>

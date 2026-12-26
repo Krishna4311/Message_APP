@@ -210,6 +210,18 @@ export function makeApi(client: MessengerClient) {
         z.boolean(),
       ),
     unsubscribePush: () => rpc("unsubscribe_push", {}, z.boolean()),
+    touchPresence: () =>
+      rpc(
+        "touch_presence",
+        {},
+        z.iso.datetime({ offset: true }).nullable(),
+      ).catch(() => null),
+    partnerLastSeen: () =>
+      rpc(
+        "get_partner_last_seen",
+        {},
+        z.iso.datetime({ offset: true }).nullable(),
+      ).catch(() => null),
     subscribe(
       onMessageWake: () => void,
       onReceiptWake: () => void,
@@ -234,20 +246,35 @@ export function makeApi(client: MessengerClient) {
     },
     subscribePresence(
       userId: string,
-      onChange: (onlineUserIds: string[]) => void,
+      onChange: (focusedUserIds: string[]) => void,
     ) {
       const channel = client.channel(`room:${ROOM_ID}:presence`, {
         config: { private: true, presence: { key: userId } },
       });
       let subscribed = false;
-      let active = document.visibilityState === "visible";
+      let warned = false;
+      let focused =
+        document.visibilityState === "visible" && document.hasFocus();
       const report = () => {
-        onChange(Object.keys(channel.presenceState()));
+        const state = channel.presenceState<{ focused?: boolean }>();
+        const activeIds: string[] = [];
+        for (const [key, entries] of Object.entries(state)) {
+          if (
+            Array.isArray(entries) &&
+            entries.some((entry) => entry?.focused === true)
+          ) {
+            activeIds.push(key);
+          }
+        }
+        onChange(activeIds);
       };
       const syncTrack = () => {
         if (!subscribed) return;
-        if (active) void channel.track({ active: true }).catch(() => undefined);
-        else void channel.untrack().catch(() => undefined);
+        if (focused) {
+          void channel.track({ focused: true }).catch(() => undefined);
+        } else {
+          void channel.untrack().catch(() => undefined);
+        }
       };
       channel
         .on("presence", { event: "sync" }, report)
@@ -257,18 +284,25 @@ export function makeApi(client: MessengerClient) {
           if (status === "SUBSCRIBED") {
             subscribed = true;
             syncTrack();
+            report();
             return;
           }
           // Fail closed without disrupting the live conversation if the optional
           // private presence policy is not yet enabled on the backend.
           if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
             subscribed = false;
+            if (!warned) {
+              warned = true;
+              console.warn(
+                "[presence] private channel unavailable — apply supabase/migrations/20261225000100_presence.sql",
+              );
+            }
             onChange([]);
           }
         });
       return {
-        setActive(next: boolean) {
-          active = next;
+        setFocused(next: boolean) {
+          focused = next;
           syncTrack();
         },
         close() {

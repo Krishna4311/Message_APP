@@ -21,6 +21,7 @@ import { ChatHeader } from "./ChatHeader";
 import { ChatSearchBar } from "./ChatSearchBar";
 import { MessageComposer } from "./MessageComposer";
 import { MessageRow } from "./MessageRow";
+import { formatPartnerStatus } from "./utils/formatLastOnline";
 
 const PersonaDesktop = lazy(() =>
   import("../personas/PersonaDesktop").then((mod) => ({
@@ -33,6 +34,8 @@ export interface ChatViewProps {
   ownName?: string;
   ownSlot?: MemberSlot;
   presence?: { A: boolean; B: boolean };
+  partnerFocused?: boolean;
+  partnerLastSeenAt?: string | null;
   messages: ChatMessage[];
   connection: Connection;
   loading?: boolean;
@@ -82,6 +85,8 @@ export function ChatView({
   ownName,
   ownSlot,
   presence,
+  partnerFocused,
+  partnerLastSeenAt,
   messages,
   connection,
   loading,
@@ -158,6 +163,10 @@ export function ChatView({
   const draftValue = localDraft;
   const draftRef = useRef(draftValue);
   draftRef.current = draftValue;
+  const partnerStatus = formatPartnerStatus(
+    Boolean(partnerFocused),
+    partnerLastSeenAt,
+  );
 
   const messageById = useMemo(
     () => new Map(messages.map((message) => [message.id, message])),
@@ -547,6 +556,8 @@ export function ChatView({
       <ChatHeader
         partnerName={partnerName}
         connection={connection}
+        partnerStatus={partnerStatus}
+        partnerFocused={partnerFocused}
         presence={presence}
         isWideDesktop={isWideDesktop}
         searchOpen={searchOpen}
@@ -589,9 +600,18 @@ export function ChatView({
         </div>
       )}
       <section className="chat-feed-wrap" aria-label="Conversation">
-        <div className="desktop-partner-pill" aria-hidden="true">
-          <span className={`connection-dot pill-dot-${connection}`} />
-          <span>{partnerName}</span>
+        <div className="desktop-partner-pill" aria-live="polite">
+          <span
+            className={`connection-dot ${partnerFocused ? "pill-dot-online" : partnerStatus ? "pill-dot-away" : `pill-dot-${connection}`}`}
+          />
+          <span className="pill-name">{partnerName}</span>
+          {partnerStatus && (
+            <span
+              className={`pill-status${partnerFocused ? " pill-status-online" : ""}`}
+            >
+              {partnerStatus}
+            </span>
+          )}
         </div>
         <div
           className="chat-feed"
