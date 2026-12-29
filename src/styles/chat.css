@@ -220,50 +220,39 @@
   overflow-x: hidden;
   overflow-anchor: none;
   overscroll-behavior-y: contain;
+  scrollbar-width: none;
   padding: 10px 30px 20px;
 }
 .chat-feed::-webkit-scrollbar {
+  display: none;
+}
+.compact-scrollbar {
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  right: 4px;
   width: 8px;
+  z-index: 2;
+  pointer-events: none;
 }
-.chat-feed::-webkit-scrollbar-track {
-  background: transparent;
+.compact-scrollbar[hidden] {
+  display: none;
 }
-.chat-feed::-webkit-scrollbar-thumb {
-  background-color: #2158c8;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='16' shape-rendering='crispEdges'%3E%3Crect x='0' y='0' width='1' height='5' fill='%237fd0ff' fill-opacity='0.45'/%3E%3Crect x='1' y='2' width='1' height='4' fill='%23d9f6ff' fill-opacity='0.5'/%3E%3Crect x='2' y='0' width='1' height='3' fill='%230f2f7a' fill-opacity='0.32'/%3E%3Crect x='2' y='7' width='1' height='6' fill='%237fd0ff' fill-opacity='0.42'/%3E%3Crect x='3' y='4' width='1' height='5' fill='%23d9f6ff' fill-opacity='0.46'/%3E%3Crect x='3' y='12' width='1' height='4' fill='%230f2f7a' fill-opacity='0.3'/%3E%3Crect x='4' y='1' width='1' height='6' fill='%237fd0ff' fill-opacity='0.4'/%3E%3Crect x='4' y='10' width='1' height='5' fill='%23d9f6ff' fill-opacity='0.44'/%3E%3Crect x='5' y='0' width='1' height='4' fill='%230f2f7a' fill-opacity='0.34'/%3E%3Crect x='5' y='6' width='1' height='5' fill='%237fd0ff' fill-opacity='0.48'/%3E%3Crect x='6' y='3' width='1' height='6' fill='%23d9f6ff' fill-opacity='0.48'/%3E%3Crect x='6' y='12' width='1' height='4' fill='%237fd0ff' fill-opacity='0.38'/%3E%3Crect x='7' y='1' width='1' height='5' fill='%230f2f7a' fill-opacity='0.3'/%3E%3Crect x='7' y='9' width='1' height='5' fill='%23d9f6ff' fill-opacity='0.42'/%3E%3C/svg%3E");
-  background-size: 8px 16px;
-  background-repeat: repeat-y;
-  image-rendering: pixelated;
-  border-radius: 2px;
+.compact-scrollbar-thumb {
+  width: 8px;
+  height: 36px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--control-border) 62%, transparent);
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
 }
-/* Set phase colors directly on the thumb to avoid invalidating inherited styles on all messages. */
-.chat-feed[data-water-phase="1"]::-webkit-scrollbar-thumb {
-  background-color: #2b6fe0;
+.compact-scrollbar-thumb:hover,
+.compact-scrollbar-thumb.is-dragging {
+  background: var(--control-border);
 }
-.chat-feed[data-water-phase="2"]::-webkit-scrollbar-thumb {
-  background-color: #4292f5;
-}
-.chat-feed[data-water-phase="3"]::-webkit-scrollbar-thumb {
-  background-color: #2763d4;
-}
-.chat-feed::-webkit-scrollbar-thumb:hover {
-  background-color: #4aa3ff;
-}
-/* Isolate standard scrollbar props so Chromium 121+ keeps the custom texture. */
-@supports not selector(::-webkit-scrollbar) {
-  .chat-feed {
-    scrollbar-width: thin;
-    scrollbar-color: #2158c8 transparent;
-  }
-  .chat-feed[data-water-phase="1"] {
-    scrollbar-color: #2b6fe0 transparent;
-  }
-  .chat-feed[data-water-phase="2"] {
-    scrollbar-color: #4292f5 transparent;
-  }
-  .chat-feed[data-water-phase="3"] {
-    scrollbar-color: #2763d4 transparent;
-  }
+.compact-scrollbar-thumb.is-dragging {
+  cursor: grabbing;
 }
 .chat-feed:focus-visible {
   outline-offset: -3px;

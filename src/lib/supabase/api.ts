@@ -129,6 +129,26 @@ export function makeApi(client: MessengerClient) {
       return parse(unlockSchema, data);
     },
     lock: () => rpc("lock_session", {}, z.boolean()),
+    lockKeepalive(accessToken: string) {
+      const projectUrl = import.meta.env.VITE_SUPABASE_URL?.trim();
+      const publicKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim();
+      if (!projectUrl || !publicKey || !accessToken) return;
+      try {
+        const endpoint = new URL("/rest/v1/rpc/lock_session", projectUrl);
+        void fetch(endpoint.toString(), {
+          method: "POST",
+          keepalive: true,
+          headers: {
+            apikey: publicKey,
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: "{}",
+        }).catch(() => undefined);
+      } catch {
+        // Reopening the app always calls api.lock() before requesting the PIN.
+      }
+    },
     renew: () =>
       rpc("renew_session", {}, z.iso.datetime({ offset: true }).nullable()),
     devices: () => rpc("list_devices", {}, z.array(deviceSchema)),

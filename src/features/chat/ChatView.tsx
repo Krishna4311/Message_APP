@@ -15,6 +15,7 @@ import type { ChatMessage, Connection, VoiceRecording } from "../../types/chat";
 import type { MemberSlot } from "../personas/PersonaDesktop";
 import { ChatHeader } from "./ChatHeader";
 import { ChatSearchBar } from "./ChatSearchBar";
+import { CompactScrollbar } from "./CompactScrollbar";
 import { MessageComposer } from "./MessageComposer";
 import { MessageRow } from "./MessageRow";
 import { formatPartnerStatus } from "./utils/formatLastOnline";
@@ -158,9 +159,6 @@ export function ChatView({
   const searchScroll = useRef(0);
   const searchOpenRef = useRef(false);
   const readFrame = useRef<number | undefined>(undefined);
-  const lastScrollTopRef = useRef(0);
-  const waterAccumRef = useRef(0);
-  const waterPhaseRef = useRef(0);
   searchOpenRef.current = searchOpen;
 
   const draftValue = localDraft;
@@ -263,22 +261,6 @@ export function ChatView({
   function updateScroll() {
     const feed = feedRef.current;
     if (!feed) return;
-    const prevTop = lastScrollTopRef.current;
-    const nextTop = feed.scrollTop;
-    lastScrollTopRef.current = nextTop;
-    // Step Minecraft water scrollbar palette strictly on upward scroll (0 fps at rest).
-    if (nextTop < prevTop) {
-      waterAccumRef.current += prevTop - nextTop;
-      if (waterAccumRef.current >= 24) {
-        const steps = Math.floor(waterAccumRef.current / 24);
-        waterAccumRef.current %= 24;
-        const nextPhase = (waterPhaseRef.current + steps) & 3;
-        if (nextPhase !== waterPhaseRef.current) {
-          waterPhaseRef.current = nextPhase;
-          feed.dataset.waterPhase = String(nextPhase);
-        }
-      }
-    }
     nearBottom.current =
       feed.scrollHeight - feed.scrollTop - feed.clientHeight <= 80;
     if (nearBottom.current) {
@@ -651,7 +633,6 @@ export function ChatView({
           className="chat-feed"
           ref={feedRef}
           onScroll={updateScroll}
-          data-water-phase="0"
           tabIndex={0}
           aria-label="Message history"
         >
@@ -693,6 +674,7 @@ export function ChatView({
             rendered
           )}
         </div>
+        <CompactScrollbar feedRef={feedRef} />
         {newCount > 0 && (
           <button
             className="jump-button"

@@ -9,6 +9,11 @@ import {
 } from "react";
 import { AppErrorBoundary } from "./AppErrorBoundary";
 import { LaunchScreen } from "../components/LaunchScreen";
+import {
+  isSessionExpired,
+  shouldCloseLock,
+  shouldRenewSession,
+} from "./sessionPolicy";
 import type { Session } from "@supabase/supabase-js";
 import { createMessengerClient } from "../lib/supabase/client";
 import { ApiError, makeApi, type MessengerApi } from "../lib/supabase/api";
@@ -86,8 +91,6 @@ function AuthenticatedApp({ api }: { api: MessengerApi }) {
     bus = useRef<BroadcastChannel | null>(null),
     generation = useRef(0),
     expiry = useRef<number>(0),
-    lastAction = useRef(Date.now()),
-    hiddenAt = useRef(0),
     lastRenew = useRef(0),
     lockPending = useRef(false);
   const go = useCallback((next: Stage) => {
@@ -222,7 +225,6 @@ function AuthenticatedApp({ api }: { api: MessengerApi }) {
     if (ticket !== generation.current) return;
     setProfile(next);
     expiry.current = Date.parse(next.expires_at);
-    lastAction.current = Date.now();
     lastRenew.current = Date.now();
     const keyCheck = await api.keyCheck();
     if (ticket !== generation.current) return;
@@ -337,30 +339,20 @@ function AuthenticatedApp({ api }: { api: MessengerApi }) {
     }
   }, [api, busy, check, generatedCode, go, profile]);
   useEffect(() => {
-    const interaction = () => {
-      if (state.current === "chat" || state.current === "recover-key")
-        lastAction.current = Date.now();
-    };
     const visibility = () => {
-      if (document.hidden) {
-        hiddenAt.current = Date.now();
-        return;
-      }
-      if (
-        hiddenAt.current &&
-        Date.now() - hiddenAt.current > 5 * 60_000 &&
-        (state.current === "chat" || state.current === "recover-key")
-      ) {
-        lock();
-        return;
-      }
-      hiddenAt.current = 0;
-      if (state.current === "chat" || state.current === "recover-key")
+      if (document.hidden) return;
+      if (state.current === "chat" || state.current === "recover-key") {
+        if (isSessionExpired(Date.now(), expiry.current)) {
+          lock("Your unlock session ended. Enter your PIN to continue.");
+          return;
+        }
         void api
           .profile()
           .then((next) => {
             if (!next.unlocked)
               lock("Your unlock session ended. Enter your PIN to continue.");
+            else if (next.expires_at)
+              expiry.current = Date.parse(next.expires_at);
           })
           .catch((value) => {
             // Keep the unlocked view intact across brief mobile network blips;
@@ -369,25 +361,16 @@ function AuthenticatedApp({ api }: { api: MessengerApi }) {
               lock("Your unlock session ended. Enter your PIN to continue.");
             }
           });
+      }
     };
     const timer = window.setInterval(() => {
       if (state.current !== "chat" && state.current !== "recover-key") return;
       const now = Date.now();
-      if (
-        now >= expiry.current ||
-        now - lastAction.current >= 30 * 60_000 ||
-        (document.hidden &&
-          hiddenAt.current &&
-          now - hiddenAt.current >= 5 * 60_000)
-      ) {
+      if (isSessionExpired(now, expiry.current)) {
         lock("Your unlock session ended. Enter your PIN to continue.");
         return;
       }
-      if (
-        !document.hidden &&
-        now - lastRenew.current >= 60_000 &&
-        lastAction.current > lastRenew.current
-      ) {
+      if (shouldRenewSession(now, lastRenew.current, document.hidden)) {
         lastRenew.current = now;
         void api
           .renew()
@@ -401,14 +384,15 @@ function AuthenticatedApp({ api }: { api: MessengerApi }) {
           });
       }
     }, 1000);
-    const pushed = (event: MessageEvent) => {
+    const onPageHide = (event: PageTransitionEvent) => {
       if (
-        event.data?.type === "push-open" &&
-        (state.current === "chat" || state.current === "recover-key")
-      )
-        lock();
+        shouldCloseLock(event) &&
+        (state.current === "chat" || state.current === "recover-key") &&
+        session.current?.access_token
+      ) {
+        api.lockKeepalive(session.current.access_token);
+      }
     };
-    navigator.serviceWorker?.addEventListener("message", pushed);
     const online = () => {
       if (lockPending.current && session.current)
         void api
@@ -418,17 +402,14 @@ function AuthenticatedApp({ api }: { api: MessengerApi }) {
           })
           .catch(() => undefined);
     };
-    window.addEventListener("pointerdown", interaction);
-    window.addEventListener("keydown", interaction);
     window.addEventListener("online", online);
+    window.addEventListener("pagehide", onPageHide);
     document.addEventListener("visibilitychange", visibility);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener("pointerdown", interaction);
-      window.removeEventListener("keydown", interaction);
       window.removeEventListener("online", online);
+      window.removeEventListener("pagehide", onPageHide);
       document.removeEventListener("visibilitychange", visibility);
-      navigator.serviceWorker?.removeEventListener("message", pushed);
     };
   }, [api, lock]);
   useEffect(() => {
