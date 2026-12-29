@@ -46,10 +46,7 @@ export function ChatHeader({
   onLock,
 }: ChatHeaderProps) {
   return (
-    <header
-      className="chat-header"
-      aria-label={`${partnerName} conversation`}
-    >
+    <header className="chat-header" aria-label={`${partnerName} conversation`}>
       <div className="chat-identity">
         <AppMark className="header-mark" />
         <div className="chat-heading">

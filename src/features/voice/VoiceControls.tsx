@@ -162,7 +162,7 @@ export function VoicePlayer({
             <button
               type="button"
               className="voice-speed-button"
-              aria-label={`Playback speed ${speed}x. Click to change.`}
+              aria-label={`${speed}× playback speed. Change speed.`}
               onClick={cycleSpeed}
             >
               {speed}×

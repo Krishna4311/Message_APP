@@ -13,6 +13,7 @@ import { VoicePlayer } from "../voice/VoiceControls";
 import { MESSAGE_STATUSES, StatusIcon, shortMessage } from "./StatusIcon";
 import { fitBubbleWidth } from "./utils/fitBubbleWidth";
 import { splitMessageLinks } from "./utils/textLinks";
+import { useSwipeToReply } from "./useSwipeToReply";
 
 const timeFormat = new Intl.DateTimeFormat(undefined, {
   hour: "numeric",
@@ -99,6 +100,11 @@ export const MessageRow = memo(function MessageRow({
 }: MessageRowProps) {
   const [copied, setCopied] = useState(false);
   const bubbleRef = useRef<HTMLDivElement>(null);
+  const hasCopy = message.kind === "text" && Boolean(message.text);
+  const swipe = useSwipeToReply({
+    mine: message.mine,
+    onReply: () => onReply(message),
+  });
   useLayoutEffect(() => {
     const bubble = bubbleRef.current;
     if (!bubble) return;
@@ -131,85 +137,104 @@ export const MessageRow = memo(function MessageRow({
 
   return (
     <article
-      className={`message-row ${message.mine ? "mine" : "theirs"} ${grouped ? "message-grouped" : ""} ${focused ? "search-match" : ""} ${selected ? "actions-open" : ""}`}
+      className={`message-row ${message.mine ? "mine" : "theirs"} ${grouped ? "message-grouped" : ""} ${focused ? "search-match" : ""} ${selected ? "actions-open" : ""} ${hasCopy ? "has-copy" : ""}`}
       data-message-id={message.id}
       aria-label={label}
     >
-      <div className="message-cluster">
+      <div className="message-swipe-row">
         <div
-          ref={bubbleRef}
-          className={`message-bubble ${message.kind === "audio" ? "audio-bubble" : ""}`}
-          onClick={() => onSelect(message.id)}
+          ref={swipe.indicatorRef}
+          className="swipe-reply-indicator"
+          aria-hidden="true"
         >
-          {message.replyTo && (
-            <button
-              type="button"
-              className="message-quote"
-              onClick={(event) => {
-                event.stopPropagation();
-                if (message.replyTo) onJumpToReply?.(message.replyTo);
-              }}
-              disabled={!original || !onJumpToReply}
-            >
-              <span className="quote-name">
-                {original?.mine ? "You" : original?.senderName || "Reply"}
-              </span>
-              <span className="quote-text">{shortMessage(original)}</span>
-            </button>
-          )}
-          {message.kind === "audio" ? (
-            loadOwnAudio ? (
-              <VoicePlayer
-                durationMs={message.durationMs}
-                active={audioActive}
-                loadAudio={loadOwnAudio}
-                onPlayRequest={() => onPlay(message.id)}
-              />
-            ) : (
-              <p className="message-text">Voice message unavailable.</p>
-            )
-          ) : message.kind === "unreadable" ? (
-            <p className="message-text unreadable">
-              This message could not be decrypted.
-            </p>
-          ) : (
-            <p className="message-text">
-              <MessageTextContent text={message.text || ""} query={query} />
-            </p>
-          )}
-          <div className="message-meta">
-            {validTime && (
-              <time dateTime={message.createdAt}>
-                {timeFormat.format(timestamp)}
-              </time>
-            )}
-            {message.mine && message.status && (
-              <span
-                className={`message-status status-${message.status}`}
-                role="img"
-                aria-label={MESSAGE_STATUSES[message.status]}
-                title={MESSAGE_STATUSES[message.status]}
+          <Reply size={16} />
+        </div>
+        <div
+          ref={swipe.clusterRef}
+          className="message-cluster"
+          {...swipe.handlers}
+        >
+          <div
+            ref={bubbleRef}
+            className={`message-bubble ${message.kind === "audio" ? "audio-bubble" : ""}`}
+            onClick={() => {
+              if (swipe.shouldSuppressClick()) return;
+              onSelect(message.id);
+            }}
+          >
+            {message.replyTo && (
+              <button
+                type="button"
+                className="message-quote"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  if (message.replyTo) onJumpToReply?.(message.replyTo);
+                }}
+                disabled={!original || !onJumpToReply}
               >
-                <StatusIcon status={message.status} />
-              </span>
+                <span className="quote-name">
+                  {original?.mine ? "You" : original?.senderName || "Reply"}
+                </span>
+                <span className="quote-text">{shortMessage(original)}</span>
+              </button>
+            )}
+            {message.kind === "audio" ? (
+              loadOwnAudio ? (
+                <VoicePlayer
+                  durationMs={message.durationMs}
+                  active={audioActive}
+                  loadAudio={loadOwnAudio}
+                  onPlayRequest={() => onPlay(message.id)}
+                />
+              ) : (
+                <p className="message-text">Voice message unavailable.</p>
+              )
+            ) : message.kind === "unreadable" ? (
+              <p className="message-text unreadable">
+                This message could not be decrypted.
+              </p>
+            ) : (
+              <p className="message-text">
+                <MessageTextContent text={message.text || ""} query={query} />
+              </p>
+            )}
+            <div className="message-meta">
+              {validTime && (
+                <time dateTime={message.createdAt}>
+                  {timeFormat.format(timestamp)}
+                </time>
+              )}
+              {message.mine && message.status && (
+                <span
+                  className={`message-status status-${message.status}`}
+                  role="img"
+                  aria-label={MESSAGE_STATUSES[message.status]}
+                  title={MESSAGE_STATUSES[message.status]}
+                >
+                  <StatusIcon status={message.status} />
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="message-actions">
+            <IconButton
+              className="message-reply-action"
+              label={`Reply to message from ${sender}`}
+              onClick={() => onReply(message)}
+            >
+              <Reply size={18} />
+            </IconButton>
+            {hasCopy && (
+              <IconButton
+                label={
+                  copied ? "Message copied" : `Copy message from ${sender}`
+                }
+                onClick={() => void copyMessageText()}
+              >
+                {copied ? <Check size={16} /> : <Copy size={16} />}
+              </IconButton>
             )}
           </div>
-        </div>
-        <div className="message-actions">
-          <IconButton
-            label={`Reply to message from ${sender}`}
-            onClick={() => onReply(message)}
-          >
-            <Reply size={18} />
-          </IconButton>
-          {message.kind === "text" && message.text && (
-            <IconButton
-              label={copied ? "Message copied" : `Copy message from ${sender}`}
-              onClick={() => void copyMessageText()}
-            >
-              {copied ? <Check size={16} /> : <Copy size={16} />}
-            </IconButton>
-          )}
         </div>
       </div>
       {message.status === "failed" && (

@@ -11,11 +11,7 @@ import {
 } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import { ArrowDown, ArrowUp, MessageCircle, RefreshCw } from "lucide-react";
-import type {
-  ChatMessage,
-  Connection,
-  VoiceRecording,
-} from "../../types/chat";
+import type { ChatMessage, Connection, VoiceRecording } from "../../types/chat";
 import type { MemberSlot } from "../personas/PersonaDesktop";
 import { ChatHeader } from "./ChatHeader";
 import { ChatSearchBar } from "./ChatSearchBar";
@@ -35,6 +31,8 @@ export interface ChatViewProps {
   ownSlot?: MemberSlot;
   presence?: { A: boolean; B: boolean };
   partnerFocused?: boolean;
+  partnerTyping?: boolean;
+  onTypingChange?: (typing: boolean) => void;
   partnerLastSeenAt?: string | null;
   messages: ChatMessage[];
   connection: Connection;
@@ -86,6 +84,8 @@ export function ChatView({
   ownSlot,
   presence,
   partnerFocused,
+  partnerTyping = false,
+  onTypingChange,
   partnerLastSeenAt,
   messages,
   connection,
@@ -158,15 +158,17 @@ export function ChatView({
   const searchScroll = useRef(0);
   const searchOpenRef = useRef(false);
   const readFrame = useRef<number | undefined>(undefined);
+  const lastScrollTopRef = useRef(0);
+  const waterAccumRef = useRef(0);
+  const waterPhaseRef = useRef(0);
   searchOpenRef.current = searchOpen;
 
   const draftValue = localDraft;
   const draftRef = useRef(draftValue);
   draftRef.current = draftValue;
-  const partnerStatus = formatPartnerStatus(
-    Boolean(partnerFocused),
-    partnerLastSeenAt,
-  );
+  const partnerStatus = partnerTyping
+    ? "Typing…"
+    : formatPartnerStatus(Boolean(partnerFocused), partnerLastSeenAt);
 
   const messageById = useMemo(
     () => new Map(messages.map((message) => [message.id, message])),
@@ -195,13 +197,16 @@ export function ChatView({
     window.clearTimeout(typingTimer.current);
     typingTimer.current = undefined;
     setTyping(false);
+    onTypingChange?.(false);
   }
 
   function editDraft(text: string) {
     updateDraft(text);
     window.clearTimeout(typingTimer.current);
-    setTyping(Boolean(text.trim()));
-    if (text.trim()) typingTimer.current = window.setTimeout(stopTyping, 3000);
+    const active = Boolean(text.trim()) && !voiceActive;
+    setTyping(active);
+    onTypingChange?.(active);
+    if (active) typingTimer.current = window.setTimeout(stopTyping, 3000);
   }
 
   useEffect(() => () => window.clearTimeout(typingTimer.current), []);
@@ -210,13 +215,25 @@ export function ChatView({
     const feed = feedRef.current;
     if (!feed || document.visibilityState !== "visible" || !document.hasFocus())
       return;
+    const elements = feed.querySelectorAll<HTMLElement>("[data-message-id]");
+    if (!elements.length) return;
     const bounds = feed.getBoundingClientRect();
-    for (const element of feed.querySelectorAll<HTMLElement>(
-      "[data-message-id]",
-    )) {
-      const rect = element.getBoundingClientRect();
-      if (rect.top >= bounds.bottom) break;
-      if (rect.bottom <= bounds.top) continue;
+    // Binary-search the first visible message so long histories stay O(log N).
+    let low = 0;
+    let high = elements.length - 1;
+    let start = elements.length;
+    while (low <= high) {
+      const mid = (low + high) >> 1;
+      if (elements[mid].getBoundingClientRect().bottom > bounds.top) {
+        start = mid;
+        high = mid - 1;
+      } else {
+        low = mid + 1;
+      }
+    }
+    for (let i = start; i < elements.length; i++) {
+      const element = elements[i];
+      if (element.getBoundingClientRect().top >= bounds.bottom) break;
       const seq = messageById.get(element.dataset.messageId!)?.seq;
       if (seq !== undefined) onVisibleMessage?.(seq);
     }
@@ -246,6 +263,22 @@ export function ChatView({
   function updateScroll() {
     const feed = feedRef.current;
     if (!feed) return;
+    const prevTop = lastScrollTopRef.current;
+    const nextTop = feed.scrollTop;
+    lastScrollTopRef.current = nextTop;
+    // Step Minecraft water scrollbar palette strictly on upward scroll (0 fps at rest).
+    if (nextTop < prevTop) {
+      waterAccumRef.current += prevTop - nextTop;
+      if (waterAccumRef.current >= 24) {
+        const steps = Math.floor(waterAccumRef.current / 24);
+        waterAccumRef.current %= 24;
+        const nextPhase = (waterPhaseRef.current + steps) & 3;
+        if (nextPhase !== waterPhaseRef.current) {
+          waterPhaseRef.current = nextPhase;
+          feed.dataset.waterPhase = String(nextPhase);
+        }
+      }
+    }
     nearBottom.current =
       feed.scrollHeight - feed.scrollTop - feed.clientHeight <= 80;
     if (nearBottom.current) {
@@ -549,6 +582,7 @@ export function ChatView({
             partnerName={partnerName}
             messages={messages}
             typing={typing && !voiceActive}
+            partnerTyping={partnerTyping}
             presence={presence}
           />
         </Suspense>
@@ -617,6 +651,7 @@ export function ChatView({
           className="chat-feed"
           ref={feedRef}
           onScroll={updateScroll}
+          data-water-phase="0"
           tabIndex={0}
           aria-label="Message history"
         >
@@ -688,7 +723,10 @@ export function ChatView({
         onCancelReply={() => setReplyTo(null)}
         onDismissError={() => setComposerError("")}
         onSendVoice={sendVoice}
-        onVoiceModeChange={setVoiceActive}
+        onVoiceModeChange={(active) => {
+          if (active) stopTyping();
+          setVoiceActive(active);
+        }}
         onVoiceError={setComposerError}
         onVoicePlaybackStart={() => setPlayingId("preview")}
       />

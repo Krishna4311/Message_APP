@@ -1,9 +1,4 @@
-import {
-  AlertCircle,
-  Check,
-  CheckCheck,
-  Clock3,
-} from "lucide-react";
+import { AlertCircle, Check, CheckCheck, Clock3 } from "lucide-react";
 import type { ChatMessage, MessageStatus } from "../../types/chat";
 
 export const MESSAGE_STATUSES: Record<MessageStatus, string> = {

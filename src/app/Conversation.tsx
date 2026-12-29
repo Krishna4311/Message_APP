@@ -1,4 +1,11 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { MessengerApi } from "../lib/supabase/api";
 import type { Profile, Quota, Device } from "../lib/supabase/contracts";
 import type { RoomKeys } from "../lib/crypto/envelope";
@@ -191,6 +198,8 @@ export function Conversation({
         ownSlot={chat.ownSlot}
         presence={chat.presence}
         partnerFocused={chat.partnerFocused}
+        partnerTyping={chat.partnerTyping}
+        onTypingChange={chat.changeTyping}
         partnerLastSeenAt={chat.partnerLastSeenAt}
         messages={chat.messages}
         connection={chat.connection}
@@ -228,7 +237,10 @@ export function Conversation({
             notificationState={notification}
             storage={
               quota
-                ? { usedBytes: quota.used_bytes, limitBytes: quota.budget_bytes }
+                ? {
+                    usedBytes: quota.used_bytes,
+                    limitBytes: quota.budget_bytes,
+                  }
                 : undefined
             }
             busy={busy}

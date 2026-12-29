@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -143,6 +144,7 @@ interface CompanionPairProps {
   partnerName: string;
   messages: ChatMessage[];
   typing: boolean;
+  partnerTyping: boolean;
   presence?: { A: boolean; B: boolean };
 }
 
@@ -161,11 +163,19 @@ function DesktopPersonaPair({
   partnerName,
   messages,
   typing,
+  partnerTyping,
   presence,
 }: CompanionPairProps) {
   const leftScene = useRef<HTMLDivElement>(null);
   const rightScene = useRef<HTMLDivElement>(null);
-  usePersonaMotion(leftScene, rightScene, { ownSlot, typing });
+  const typingBySlot = useMemo(
+    () => ({
+      A: ownSlot === "A" ? typing : partnerTyping,
+      B: ownSlot === "B" ? typing : partnerTyping,
+    }),
+    [ownSlot, typing, partnerTyping],
+  );
+  usePersonaMotion(leftScene, rightScene, typingBySlot);
   const ownLatest = latestFor(messages, true);
   const partnerLatest = latestFor(messages, false);
   const latestOwnAt = ownLatest?.createdAt;
@@ -196,7 +206,7 @@ function DesktopPersonaPair({
         sceneRef={leftScene}
         name={ownSlot === "A" ? ownName : partnerName}
         message={ownSlot === "A" ? ownLatest : partnerLatest}
-        typing={ownSlot === "A" && typing}
+        typing={typingBySlot.A}
         online={Boolean(presence?.A)}
         now={visibleNow}
       />
@@ -205,7 +215,7 @@ function DesktopPersonaPair({
         sceneRef={rightScene}
         name={ownSlot === "B" ? ownName : partnerName}
         message={ownSlot === "B" ? ownLatest : partnerLatest}
-        typing={ownSlot === "B" && typing}
+        typing={typingBySlot.B}
         online={Boolean(presence?.B)}
         now={visibleNow}
       />

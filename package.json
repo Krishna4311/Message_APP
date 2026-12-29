@@ -15,6 +15,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "preview:ui": "node scripts/dev/preview-ui.mjs",
+    "icons": "node scripts/build/generate-icons.mjs",
     "lint": "eslint src tests/unit tests/browser vite.config.ts",
     "format:check": "prettier --check src tests/unit tests/browser vite.config.ts index.html",
     "test": "vitest run",

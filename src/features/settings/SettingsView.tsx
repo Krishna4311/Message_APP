@@ -10,12 +10,8 @@ import {
   Smartphone,
   X,
 } from "lucide-react";
-import type {
-  DeviceItem,
-  NotificationState,
-  Theme,
-} from "../../types/chat";
-import { THEME_OPTIONS } from "../../lib/theme";
+import type { DeviceItem, NotificationState, Theme } from "../../types/chat";
+import { ThemePicker } from "./ThemePicker";
 
 export interface SettingsViewProps {
   open: boolean;
@@ -76,7 +72,7 @@ export function SettingsView({
   storage,
   busy,
   error,
-  onClose,
+  onClose: dismiss,
   onThemeChange,
   onLock,
   onSignOut,
@@ -105,6 +101,12 @@ export function SettingsView({
           Math.round((storage.usedBytes * 100) / storage.limitBytes),
         )
       : undefined;
+
+  function onClose() {
+    // Restore focus to the opener before the parent unmounts this dialog.
+    dialog.current?.close();
+    dismiss();
+  }
 
   function resetPin() {
     setPinOpen(false);
@@ -448,24 +450,7 @@ export function SettingsView({
           aria-labelledby="settings-appearance"
         >
           <h3 id="settings-appearance">Appearance</h3>
-          <fieldset className="theme-fieldset">
-            <legend className="sr-only">Color theme</legend>
-            {THEME_OPTIONS.map(({ value: option, label }) => (
-              <label
-                key={option}
-                className={`theme-option ${theme === option ? "selected" : ""}`}
-              >
-                <input
-                  type="radio"
-                  name="theme"
-                  value={option}
-                  checked={theme === option}
-                  onChange={() => onThemeChange(option)}
-                />
-                <span>{label}</span>
-              </label>
-            ))}
-          </fieldset>
+          <ThemePicker theme={theme} onChange={onThemeChange} />
         </section>
         <section
           className="settings-section"

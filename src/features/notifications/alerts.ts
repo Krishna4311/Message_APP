@@ -1,3 +1,5 @@
+import { mark } from "../../lib/brand";
+
 /** Her skin (Slot B / Azure) accent color for the subtle unread indicator. */
 export const PARTNER_ACCENT_HEX = "#96c3cf";
 export const DEFAULT_TITLE = "MESSAGE_GRID";
@@ -36,9 +38,10 @@ export function buildFaviconDataUrl(accentHex = PARTNER_ACCENT_HEX): string {
     : PARTNER_ACCENT_HEX;
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">` +
-    `<rect width="64" height="64" rx="16" fill="#0e0e0e"/>` +
-    `<rect x="16" y="21" width="26" height="8" rx="4" fill="#f2f2f2"/>` +
-    `<rect x="22" y="35" width="26" height="8" rx="4" fill="#f2f2f2"/>` +
+    `<rect width="64" height="64" rx="18" fill="${mark.tile}"/>` +
+    `<g transform="scale(1.333333)" fill="none" stroke-width="${mark.weight}" stroke-linecap="round" stroke-linejoin="round">` +
+    `<path d="${mark.innerPath}" stroke="${mark.inner}"/>` +
+    `<path d="${mark.outerPath}" stroke="${mark.outer}"/></g>` +
     `<circle cx="52" cy="12" r="10" fill="${safeColor}"/>` +
     `</svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;

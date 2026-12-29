@@ -1,8 +1,27 @@
 /* Only the public shell is cached; no authenticated API, audio or conversation data. */
 const CACHE = /* BUILD_CACHE */;
 const ASSETS = /* BUILD_ASSETS */;
+function isHtmlAsset(pathname, response) {
+  const type = response.headers.get("content-type") ?? "";
+  return pathname.startsWith("/assets/") && type.includes("text/html");
+}
+async function fetchAsset(pathname, bypassCache = false) {
+  const response = await fetch(pathname, bypassCache ? { cache: "reload" } : undefined);
+  if (!response.ok || isHtmlAsset(pathname, response)) {
+    throw new Error(`Invalid asset response for ${pathname}`);
+  }
+  return response;
+}
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)));
+  event.waitUntil(
+    caches.open(CACHE).then(async (cache) => {
+      // Never commit a SPA text/html fallback into precache for /assets/*.
+      const entries = await Promise.all(
+        ASSETS.map(async (pathname) => [pathname, await fetchAsset(pathname, true)]),
+      );
+      await Promise.all(entries.map(([pathname, response]) => cache.put(pathname, response)));
+    }),
+  );
 });
 self.addEventListener("activate", (event) => {
   event.waitUntil(
@@ -38,7 +57,14 @@ self.addEventListener("fetch", (event) => {
   }
   if (ASSETS.includes(url.pathname)) {
     event.respondWith(
-      caches.match(url.pathname).then((cached) => cached || fetch(event.request)),
+      caches.match(url.pathname).then((cached) => {
+        if (cached && !isHtmlAsset(url.pathname, cached)) return cached;
+        return fetchAsset(url.pathname, Boolean(cached)).then((response) => {
+          const copy = response.clone();
+          void caches.open(CACHE).then((cache) => cache.put(url.pathname, copy));
+          return response;
+        });
+      }),
     );
     return;
   }
@@ -47,16 +73,16 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/assets/")) {
     event.respondWith(
       caches.match(url.pathname).then((cached) => {
-        const cachedType = cached?.headers.get("content-type") ?? "";
-        if (cached && !cachedType.includes("text/html")) return cached;
-        return fetch(event.request).then((response) => {
-          const type = response.headers.get("content-type") ?? "";
-          if (response.ok && !type.includes("text/html")) {
-            const copy = response.clone();
-            void caches.open(CACHE).then((cache) => cache.put(url.pathname, copy));
-          }
-          return response;
-        });
+        if (cached && !isHtmlAsset(url.pathname, cached)) return cached;
+        return fetch(event.request, cached ? { cache: "reload" } : undefined).then(
+          (response) => {
+            if (response.ok && !isHtmlAsset(url.pathname, response)) {
+              const copy = response.clone();
+              void caches.open(CACHE).then((cache) => cache.put(url.pathname, copy));
+            }
+            return response;
+          },
+        );
       }),
     );
   }

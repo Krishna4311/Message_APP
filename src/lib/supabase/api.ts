@@ -1,3 +1,4 @@
+import { subscribePresence } from "./presence";
 import { z } from "zod";
 import type { MessengerClient } from "./client";
 import {
@@ -246,71 +247,10 @@ export function makeApi(client: MessengerClient) {
     },
     subscribePresence(
       userId: string,
-      onChange: (focusedUserIds: string[]) => void,
+      partnerId: string | null,
+      onChange: (focused: boolean, typing: boolean) => void,
     ) {
-      const channel = client.channel(`room:${ROOM_ID}:presence`, {
-        config: { private: true, presence: { key: userId } },
-      });
-      let subscribed = false;
-      let warned = false;
-      let focused =
-        document.visibilityState === "visible" && document.hasFocus();
-      const report = () => {
-        const state = channel.presenceState<{ focused?: boolean }>();
-        const activeIds: string[] = [];
-        for (const [key, entries] of Object.entries(state)) {
-          if (
-            Array.isArray(entries) &&
-            entries.some((entry) => entry?.focused === true)
-          ) {
-            activeIds.push(key);
-          }
-        }
-        onChange(activeIds);
-      };
-      const syncTrack = () => {
-        if (!subscribed) return;
-        if (focused) {
-          void channel.track({ focused: true }).catch(() => undefined);
-        } else {
-          void channel.untrack().catch(() => undefined);
-        }
-      };
-      channel
-        .on("presence", { event: "sync" }, report)
-        .on("presence", { event: "join" }, report)
-        .on("presence", { event: "leave" }, report)
-        .subscribe((status) => {
-          if (status === "SUBSCRIBED") {
-            subscribed = true;
-            syncTrack();
-            report();
-            return;
-          }
-          // Fail closed without disrupting the live conversation if the optional
-          // private presence policy is not yet enabled on the backend.
-          if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-            subscribed = false;
-            if (!warned) {
-              warned = true;
-              console.warn(
-                "[presence] private channel unavailable — apply supabase/migrations/20261225000100_presence.sql",
-              );
-            }
-            onChange([]);
-          }
-        });
-      return {
-        setFocused(next: boolean) {
-          focused = next;
-          syncTrack();
-        },
-        close() {
-          if (subscribed) void channel.untrack().catch(() => undefined);
-          subscribed = false;
-          void client.removeChannel(channel);
-        },
-      };
+      return subscribePresence(client, userId, partnerId, onChange);
     },
   };
 }

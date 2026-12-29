@@ -53,7 +53,7 @@
 }
 .voice-speed-button {
   min-width: 36px;
-  min-height: 22px;
+  min-height: 26px;
   padding: 0 6px;
   border: 1px solid currentColor;
   border-radius: 6px;
@@ -62,11 +62,11 @@
   font-size: 11px;
   font-weight: 700;
   line-height: 1;
-  opacity: 0.9;
   white-space: nowrap;
 }
 .voice-speed-button:hover {
-  opacity: 1;
+  background: var(--voice-foreground);
+  color: var(--voice-background);
 }
 .sw-update-banner {
   position: fixed;

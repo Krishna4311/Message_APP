@@ -10,7 +10,7 @@
       name="description"
       content="A private, encrypted conversation for two."
     />
-    <meta name="theme-color" content="#FAF7F2" />
+    <meta name="theme-color" content="#1D1C25" />
     <meta name="referrer" content="no-referrer" />
     <meta property="og:title" content="MESSAGE_GRID" />
     <meta
@@ -41,7 +41,19 @@
     <title>MESSAGE_GRID</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="app-loading" role="status">
+        <img
+          class="app-mark"
+          src="/icon-192.png"
+          alt=""
+          width="96"
+          height="96"
+        />
+        <strong>Message Grid</strong>
+        <span>Starting…</span>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

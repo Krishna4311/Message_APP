@@ -20,11 +20,6 @@ import {
   type IdleStage,
 } from "./idleChoreography";
 
-export interface PersonaMotionOptions {
-  ownSlot?: IdleSlot;
-  typing?: boolean;
-}
-
 interface Target {
   slot: IdleSlot;
   scene: HTMLDivElement;
@@ -110,21 +105,16 @@ function round2(value: number) {
 export function usePersonaMotion(
   left: RefObject<HTMLDivElement | null>,
   right: RefObject<HTMLDivElement | null>,
-  options: PersonaMotionOptions = {},
+  typing: Readonly<Record<IdleSlot, boolean>>,
 ) {
-  const typingRef = useRef(Boolean(options.typing));
-  const ownSlotRef = useRef<IdleSlot | undefined>(options.ownSlot);
+  const typingRef = useRef(typing);
   const onTypingChangeRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    const prevTyping = typingRef.current;
-    const prevSlot = ownSlotRef.current;
-    typingRef.current = Boolean(options.typing);
-    ownSlotRef.current = options.ownSlot;
-    if (prevTyping !== typingRef.current || prevSlot !== ownSlotRef.current) {
-      onTypingChangeRef.current?.();
-    }
-  }, [options.typing, options.ownSlot]);
+    if (typingRef.current === typing) return;
+    typingRef.current = typing;
+    onTypingChangeRef.current?.();
+  }, [typing]);
 
   useEffect(() => {
     const targets = [
@@ -147,9 +137,7 @@ export function usePersonaMotion(
     let waveActive = false;
 
     function canAnimate() {
-      return (
-        !document.hidden && document.hasFocus() && !reducedMotion.matches
-      );
+      return !document.hidden && document.hasFocus() && !reducedMotion.matches;
     }
 
     function stopLoop() {
@@ -195,10 +183,13 @@ export function usePersonaMotion(
       target.targetArmRightX = pose.rightX;
     }
 
-    function applyOwnTypingPose(target: Target) {
-      const isOwnTyping =
-        typingRef.current && ownSlotRef.current === target.slot;
-      setArmsTarget(target, isOwnTyping ? TYPING_ARMS : REST_ARMS);
+    function someoneTyping() {
+      return typingRef.current.A || typingRef.current.B;
+    }
+
+    function applyTypingPose(target: Target) {
+      const isTyping = typingRef.current[target.slot];
+      setArmsTarget(target, isTyping ? TYPING_ARMS : REST_ARMS);
     }
 
     function setRestTargets(respectTyping = true) {
@@ -207,7 +198,7 @@ export function usePersonaMotion(
         target.targetBodyPitch = -7;
         target.targetHeadYaw = 0;
         target.targetHeadPitch = 0;
-        if (respectTyping) applyOwnTypingPose(target);
+        if (respectTyping) applyTypingPose(target);
         else setArmsTarget(target, REST_ARMS);
       }
     }
@@ -227,11 +218,10 @@ export function usePersonaMotion(
       lastTime = now;
       let settled = true;
       for (const target of targets) {
-        const isOwnTyping =
-          typingRef.current && ownSlotRef.current === target.slot;
+        const isTyping = typingRef.current[target.slot];
         const hLam = tracking ? 11 : target.headLambda;
         const bLam = tracking ? 7 : target.bodyLambda;
-        const aLam = isOwnTyping ? 5.4 : waveActive ? target.armLambda : 4.8;
+        const aLam = isTyping ? 5.4 : waveActive ? target.armLambda : 4.8;
         const s1 = smoothDamp(target.bodyYaw, target.targetBodyYaw, bLam, dt);
         const s2 = smoothDamp(
           target.bodyPitch,
@@ -246,18 +236,8 @@ export function usePersonaMotion(
           hLam,
           dt,
         );
-        const s5 = smoothDamp(
-          target.armLeftZ,
-          target.targetArmLeftZ,
-          aLam,
-          dt,
-        );
-        const s6 = smoothDamp(
-          target.armLeftX,
-          target.targetArmLeftX,
-          aLam,
-          dt,
-        );
+        const s5 = smoothDamp(target.armLeftZ, target.targetArmLeftZ, aLam, dt);
+        const s6 = smoothDamp(target.armLeftX, target.targetArmLeftX, aLam, dt);
         const s7 = smoothDamp(
           target.armRightZ,
           target.targetArmRightZ,
@@ -294,7 +274,7 @@ export function usePersonaMotion(
     }
 
     function scheduleNextRest(longerCyclePause: boolean) {
-      if (!canAnimate() || typingRef.current) return;
+      if (!canAnimate() || someoneTyping()) return;
       scheduleStage(runNextIdleStage, nextRestPauseMs(longerCyclePause));
     }
 
@@ -380,25 +360,37 @@ export function usePersonaMotion(
         setInnerArm(target, "high");
         scheduleLoop();
       }, startMs + 140);
-      scheduleStage(() => {
-        setInnerArm(target, "low");
-        scheduleLoop();
-      }, startMs + 140 + stepMs);
-      scheduleStage(() => {
-        setInnerArm(target, "high");
-        scheduleLoop();
-      }, startMs + 140 + stepMs * 2);
-      scheduleStage(() => {
-        setInnerArm(target, "low");
-        scheduleLoop();
-      }, startMs + 140 + stepMs * 3);
-      scheduleStage(() => {
-        target.targetBodyYaw = target.restBodyYaw;
-        target.targetHeadYaw = 0;
-        target.targetHeadPitch = 0;
-        setArmsTarget(target, REST_ARMS);
-        scheduleLoop();
-      }, startMs + 140 + stepMs * 4);
+      scheduleStage(
+        () => {
+          setInnerArm(target, "low");
+          scheduleLoop();
+        },
+        startMs + 140 + stepMs,
+      );
+      scheduleStage(
+        () => {
+          setInnerArm(target, "high");
+          scheduleLoop();
+        },
+        startMs + 140 + stepMs * 2,
+      );
+      scheduleStage(
+        () => {
+          setInnerArm(target, "low");
+          scheduleLoop();
+        },
+        startMs + 140 + stepMs * 3,
+      );
+      scheduleStage(
+        () => {
+          target.targetBodyYaw = target.restBodyYaw;
+          target.targetHeadYaw = 0;
+          target.targetHeadPitch = 0;
+          setArmsTarget(target, REST_ARMS);
+          scheduleLoop();
+        },
+        startMs + 140 + stepMs * 4,
+      );
     }
 
     function playWaveStage(initiator: IdleSlot) {
@@ -418,7 +410,7 @@ export function usePersonaMotion(
     }
 
     function runNextIdleStage() {
-      if (!canAnimate() || typingRef.current) return;
+      if (!canAnimate() || someoneTyping()) return;
       if (!currentCycle) {
         currentCycle = shuffleIdleCycle(lastPlayedStage);
         stageIndex = 0;
@@ -432,7 +424,7 @@ export function usePersonaMotion(
 
     function armIdleCountdown(delayMs = IDLE_START_MS) {
       clearTimers();
-      if (!canAnimate() || typingRef.current) return;
+      if (!canAnimate() || someoneTyping()) return;
       scheduleStage(runNextIdleStage, delayMs);
     }
 
@@ -459,9 +451,9 @@ export function usePersonaMotion(
 
     function onTypingChange() {
       if (reducedMotion.matches || document.hidden) return;
-      if (typingRef.current) {
+      if (someoneTyping()) {
         clearTimers();
-        for (const target of targets) applyOwnTypingPose(target);
+        for (const target of targets) applyTypingPose(target);
         scheduleLoop();
       } else {
         for (const target of targets) setArmsTarget(target, REST_ARMS);
@@ -479,9 +471,9 @@ export function usePersonaMotion(
       clearTimers();
       setPaused(false);
       updateCursorTargets();
-      for (const target of targets) applyOwnTypingPose(target);
+      for (const target of targets) applyTypingPose(target);
       scheduleLoop();
-      if (!typingRef.current) armIdleCountdown(IDLE_START_MS);
+      if (!someoneTyping()) armIdleCountdown(IDLE_START_MS);
     }
 
     function onPointerLeave() {
@@ -540,7 +532,7 @@ export function usePersonaMotion(
     setPaused(!canAnimate());
     if (!reducedMotion.matches) {
       for (const target of targets) {
-        applyOwnTypingPose(target);
+        applyTypingPose(target);
         applyTransform(target);
       }
     }

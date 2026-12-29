@@ -14,6 +14,7 @@ import {
 import {
   deleteDraft,
   deleteQueued,
+  getClearEpoch,
   listQueued,
   readDraft,
   saveDraft,
@@ -51,7 +52,13 @@ export function useConversation(
   const [error, setError] = useState<string>();
   const [draft, setDraft] = useState("");
   const [initialRead, setInitialRead] = useState<number | null>(null);
-  const [onlineIds, setOnlineIds] = useState<string[]>([]);
+  const [partnerOnline, setPartnerOnline] = useState(false);
+  const [partnerTyping, setPartnerTyping] = useState(false);
+  const publishTyping = useRef<((value: boolean) => void) | null>(null);
+  const changeTyping = useCallback(
+    (value: boolean) => publishTyping.current?.(value),
+    [],
+  );
   const [partnerLastSeenAt, setPartnerLastSeenAt] = useState<string | null>(
     null,
   );
@@ -83,6 +90,7 @@ export function useConversation(
     draftWork = useRef(Promise.resolve()),
     draftTimer = useRef<number | undefined>(undefined),
     draftRevision = useRef(0),
+    sessionEpoch = useRef(getClearEpoch(profile.user_id)),
     decodedCache = useRef(new Map<string, Payload>());
   const channel = useRef<BroadcastChannel | null>(null),
     retryAt = useRef(0),
@@ -101,7 +109,9 @@ export function useConversation(
   const ingest = useCallback(
     async (incoming: MessageRow[], notify = false) => {
       // Skip decrypting rows that are already decoded in memory.
-      const toDecode = incoming.filter((row) => !decodedCache.current.has(row.id));
+      const toDecode = incoming.filter(
+        (row) => !decodedCache.current.has(row.id),
+      );
       const freshlyDecoded = await Promise.all(
         toDecode.map(async (row) => ({
           row,
@@ -407,19 +417,22 @@ export function useConversation(
         if (active.current && seenAt) setPartnerLastSeenAt(seenAt);
       });
     };
-    const presenceSub = api.subscribePresence(profile.user_id, (ids) => {
-      if (!active.current) return;
-      const isPartnerNow = Boolean(
-        profile.partner_id && ids.includes(profile.partner_id),
-      );
-      if (wasPartnerFocused.current && !isPartnerNow) {
-        // Reflect immediate blur/close locally while reconciling with server.
-        setPartnerLastSeenAt(new Date().toISOString());
-        refreshPartnerSeen();
-      }
-      wasPartnerFocused.current = isPartnerNow;
-      setOnlineIds(ids);
-    });
+    const presenceSub = api.subscribePresence(
+      profile.user_id,
+      profile.partner_id,
+      (isPartnerNow, typing) => {
+        if (!active.current) return;
+        if (wasPartnerFocused.current && !isPartnerNow) {
+          // Reflect immediate blur/close locally while reconciling with server.
+          setPartnerLastSeenAt(new Date().toISOString());
+          refreshPartnerSeen();
+        }
+        wasPartnerFocused.current = isPartnerNow;
+        setPartnerOnline(isPartnerNow);
+        setPartnerTyping(typing);
+      },
+    );
+    publishTyping.current = presenceSub.setTyping;
     syncOwnSeen(true);
     void readQueue().then(flush).catch(handleError);
     void readDraft(profile.user_id)
@@ -494,6 +507,7 @@ export function useConversation(
     return () => {
       active.current = false;
       stop();
+      publishTyping.current = null;
       presenceSub.close();
       bus?.close();
       channel.current = null;
@@ -520,22 +534,25 @@ export function useConversation(
   const flushDraft = useCallback(() => {
     window.clearTimeout(draftTimer.current);
     draftTimer.current = undefined;
+    const epoch = sessionEpoch.current;
+    if (getClearEpoch(profile.user_id) !== epoch) return;
     const text = draftRef.current;
     const id = draftId.current;
     draftWork.current = draftWork.current
       .catch(() => undefined)
       .then(async () => {
-        if (text)
-          await saveDraft({
-            userId: profile.user_id,
-            id,
-            envelope: await encryptText(
-              keys,
-              contextFor(id, profile.user_id, "text"),
-              text,
-            ),
-          });
-        else await deleteDraft(profile.user_id);
+        if (getClearEpoch(profile.user_id) !== epoch) return;
+        if (text) {
+          const envelope = await encryptText(
+            keys,
+            contextFor(id, profile.user_id, "text"),
+            text,
+          );
+          if (getClearEpoch(profile.user_id) !== epoch) return;
+          await saveDraft({ userId: profile.user_id, id, envelope }, epoch);
+        } else {
+          await deleteDraft(profile.user_id);
+        }
       })
       .catch(handleError);
   }, [keys, profile.user_id, handleError]);
@@ -561,7 +578,7 @@ export function useConversation(
     window.addEventListener("pagehide", onHide);
     return () => {
       window.removeEventListener("pagehide", onHide);
-      window.clearTimeout(draftTimer.current);
+      if (draftTimer.current !== undefined) flushDraft();
     };
   }, [flushDraft]);
   const queue = useCallback(
@@ -830,9 +847,6 @@ export function useConversation(
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }, [api, keys, profile]);
   const ownSlot = memberSlot(receipts, profile.user_id, profile.partner_id);
-  const partnerOnline = Boolean(
-    profile.partner_id && onlineIds.includes(profile.partner_id),
-  );
   const ownOnline = connection === "online" && pageFocused;
   const presence = useMemo(
     () => ({
@@ -846,6 +860,8 @@ export function useConversation(
     ownSlot,
     presence,
     partnerFocused: partnerOnline,
+    partnerTyping: partnerOnline && partnerTyping && connection !== "offline",
+    changeTyping,
     partnerLastSeenAt,
     incomingAlert,
     connection,

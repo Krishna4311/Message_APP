@@ -13,6 +13,18 @@ export type QueuedMessage = {
 export type EncryptedDraft = { userId: string; id: string; envelope: Envelope };
 
 let cachedDatabase: Promise<IDBDatabase> | null = null;
+const clearEpochs = new Map<string, number>();
+
+export function getClearEpoch(userId: string): number {
+  return clearEpochs.get(userId) ?? 0;
+}
+
+/** Synchronously invalidates pending draft saves before unmounting on forget-device sign-out. */
+export function beginClearUserOutbox(userId: string): number {
+  const next = getClearEpoch(userId) + 1;
+  clearEpochs.set(userId, next);
+  return next;
+}
 
 function openDatabase(): Promise<IDBDatabase> {
   if (cachedDatabase) return cachedDatabase;
@@ -73,7 +85,13 @@ export async function listQueued(userId: string): Promise<QueuedMessage[]> {
     store.index("userId").getAll(userId),
   );
 }
-export async function saveDraft(draft: EncryptedDraft) {
+export async function saveDraft(draft: EncryptedDraft, expectedEpoch?: number) {
+  if (
+    expectedEpoch !== undefined &&
+    getClearEpoch(draft.userId) !== expectedEpoch
+  ) {
+    return;
+  }
   await transaction("drafts", "readwrite", (store) => store.put(draft));
 }
 export async function readDraft(
@@ -87,6 +105,7 @@ export async function deleteDraft(userId: string) {
 
 /** Removes all pending encrypted outbox items and drafts for one user. */
 export async function clearUserOutbox(userId: string): Promise<void> {
+  beginClearUserOutbox(userId);
   const database = await openDatabase();
   await new Promise<void>((resolve, reject) => {
     const tx = database.transaction(["messages", "drafts"], "readwrite");

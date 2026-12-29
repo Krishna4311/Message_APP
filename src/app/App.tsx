@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { AppErrorBoundary } from "./AppErrorBoundary";
+import { LaunchScreen } from "../components/LaunchScreen";
 import type { Session } from "@supabase/supabase-js";
 import { createMessengerClient } from "../lib/supabase/client";
 import { ApiError, makeApi, type MessengerApi } from "../lib/supabase/api";
@@ -25,7 +26,7 @@ import {
   loadRoomKeys,
   saveRoomKeys,
 } from "../lib/crypto/keyStore";
-import { clearUserOutbox } from "../lib/storage/outbox";
+import { beginClearUserOutbox, clearUserOutbox } from "../lib/storage/outbox";
 import { AuthView } from "../features/auth/AuthView";
 import type { AuthInput } from "../types/chat";
 import { disableNotifications } from "../features/notifications/push";
@@ -433,8 +434,14 @@ function AuthenticatedApp({ api }: { api: MessengerApi }) {
   useEffect(() => {
     if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
     let refreshing = false;
+    let controller = navigator.serviceWorker.controller;
     const onController = () => {
-      if (refreshing) return;
+      // First install claims the shell already on screen. Reloading it here
+      // would replay the intro and discard any sign-in input.
+      const previous = controller;
+      controller = navigator.serviceWorker.controller;
+      if (refreshing || !previous || !controller || previous === controller)
+        return;
       refreshing = true;
       window.location.reload();
     };
@@ -473,6 +480,8 @@ function AuthenticatedApp({ api }: { api: MessengerApi }) {
   const signOut = useCallback(
     async (forget = false) => {
       const userId = session.current?.user.id;
+      // Bump epoch synchronously before unmounting Conversation so pending draft flushes abort.
+      if (forget && userId) beginClearUserOutbox(userId);
       clearPrivate();
       go("sign-in");
       setBusy(true);
@@ -506,22 +515,12 @@ function AuthenticatedApp({ api }: { api: MessengerApi }) {
     </div>
   ) : null;
   if (stage === "checking")
-    return (
-      <main className="app-loading" role="status">
-        Checking your session…
-      </main>
-    );
+    return <LaunchScreen status="Checking your session…" />;
   if (stage === "chat" && profile && keys)
     return (
       <>
         {updateBanner}
-        <Suspense
-          fallback={
-            <main className="app-loading" role="status">
-              Opening conversation…
-            </main>
-          }
-        >
+        <Suspense fallback={<LaunchScreen status="Opening conversation…" />}>
           <Conversation
             api={api}
             profile={profile}

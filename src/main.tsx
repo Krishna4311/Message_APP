@@ -2,28 +2,9 @@ import { createRoot } from "react-dom/client";
 import "@fontsource-variable/manrope";
 import "./styles/index.css";
 import { App } from "./app/App";
-import { getTheme } from "./lib/theme";
+import { getTheme, watchThemeColor } from "./lib/theme";
 
 document.documentElement.dataset.theme = getTheme();
-
-// Match the mobile browser chrome to the selected or system palette.
-const themeColor = document.querySelector<HTMLMetaElement>(
-  'meta[name="theme-color"]',
-);
-function updateThemeColor() {
-  const surface = getComputedStyle(document.documentElement)
-    .getPropertyValue("--surface")
-    .trim();
-  if (surface) themeColor?.setAttribute("content", surface);
-}
-updateThemeColor();
-new MutationObserver(updateThemeColor).observe(document.documentElement, {
-  attributes: true,
-  attributeFilter: ["data-theme"],
-});
-window
-  .matchMedia("(prefers-color-scheme: dark)")
-  .addEventListener("change", updateThemeColor);
 
 // Pin mobile app height to visualViewport only when it changes meaningfully
 // (e.g. soft keyboard open/close) to prevent browser-chrome bounce while keeping
@@ -43,6 +24,7 @@ window.addEventListener("resize", syncViewportHeight);
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Application root is missing.");
+watchThemeColor(root);
 createRoot(root).render(<App />);
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {

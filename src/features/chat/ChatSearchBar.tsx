@@ -80,9 +80,7 @@ export function ChatSearchBar({
           disabled={loadingOlder}
           onClick={() => void onLoadOlder()}
         >
-          {loadingOlder
-            ? "Searching older messages…"
-            : "Search older messages"}
+          {loadingOlder ? "Searching older messages…" : "Search older messages"}
         </button>
       )}
     </section>
